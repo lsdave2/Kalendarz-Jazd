@@ -2,8 +2,82 @@ import {test,expect,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 import {mouseDrag,touchDrag} from './gestures';
 
+async function pinch(page:Page,x:number,y:number,from:number,to:number,hold=false){
+  const session=await page.context().newCDPSession(page);
+  const points=(span:number)=>[{id:1,x:x-span/2,y},{id:2,x:x+span/2,y}];
+  try{
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points(from).slice(0,1)});
+    if(hold)await page.waitForTimeout(550);
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points(from)});
+    for(let i=1;i<=12;i++)await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points(from+(to-from)*i/12)});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }finally{await session.detach();}
+}
+
 const date='2026-10-08',fixedNow=new Date('2026-10-08T10:00:00Z');
 test.use({timezoneId:'Europe/Warsaw'});
+test('trackpad pinch scales the calendar at the cursor and ordinary wheel input still scrolls',async({page})=>{
+  await page.setViewportSize({width:916,height:700});
+  const state=fixture();await mockCalendar(page,state);
+  const metrics=()=>page.evaluate(()=>{
+    const hour=parseFloat(document.querySelectorAll<HTMLElement>('.hour-line:not(.half-hour)')[1].style.top);
+    return {hour,tile:document.querySelector<HTMLElement>('.lesson-tile')!.getBoundingClientRect().height,
+      anchor:(350-document.querySelector('.day-schedule')!.getBoundingClientRect().top)/hour};
+  });
+  await page.evaluate(()=>window.scrollTo(0,200));
+  const before=await metrics();
+  const session=await page.context().newCDPSession(page);
+  const wheel=async(deltaY:number,modifiers=2)=>{
+    await session.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:400,y:350,deltaX:0,deltaY,modifiers});
+  };
+  try{
+    await wheel(-40);
+    await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour*Math.exp(.4),0);
+    expect((await metrics()).tile).toBeCloseTo(before.tile*Math.exp(.4),0);
+    expect((await metrics()).anchor).toBeCloseTo(before.anchor,1);
+    await wheel(40);
+    await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour,0);
+    const scroll=await page.evaluate(()=>scrollY);await wheel(150,0);
+    await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(scroll);
+    expect((await metrics()).hour).toBeCloseTo(before.hour,0);
+    await wheel(-1000);await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour*3,0);
+    await wheel(1000);await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour*.4,0);
+    expect(await page.evaluate(()=>visualViewport!.scale)).toBe(1);
+    expect(state.moves).toEqual([]);await expect(page.getByRole('dialog')).toHaveCount(0);
+  }finally{await session.detach();}
+});
+test.describe('calendar pinch zoom',()=>{
+  test.use({hasTouch:true,isMobile:true});
+  test('scales tiles and grid together, cancels a lesson hold, and preserves dragging and scrolling',async({page})=>{
+    const state=fixture();await mockCalendar(page,state);
+    const tile=page.locator('.lesson-tile').filter({hasText:'Anna Test'}).first();
+    const metrics=()=>page.evaluate(()=>{
+      const lines=document.querySelectorAll<HTMLElement>('.hour-line:not(.half-hour)');
+      return {hour:parseFloat(lines[1].style.top),tile:document.querySelector<HTMLElement>('.lesson-tile')!.getBoundingClientRect().height,
+        half:parseFloat(document.querySelector<HTMLElement>('.hour-line.half-hour')!.style.top),
+        end:parseFloat(document.querySelector<HTMLElement>('.terminal-line')!.style.top)};
+    });
+    const before=await metrics(),box=(await tile.boundingBox())!;
+    await pinch(page,box.x+box.width/2+30,box.y+20,60,120,true);
+    await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour*2,0);
+    const enlarged=await metrics();
+    expect(enlarged.tile).toBeCloseTo(before.tile*2,0);expect(enlarged.half).toBeCloseTo(before.half*2,0);expect(enlarged.end).toBeCloseTo(before.end*2,0);
+    expect(state.moves).toEqual([]);await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(date+'$'));
+    expect(await page.evaluate(()=>visualViewport!.scale)).toBe(1);
+    await pinch(page,195,350,120,60);
+    await expect.poll(async()=>(await metrics()).hour).toBeCloseTo(before.hour,0);
+    await pinch(page,195,350,60,90);
+    const scaled=(await metrics()).hour;
+    await tile.scrollIntoViewIfNeeded();const movedBox=(await tile.boundingBox())!;
+    await touchDrag(page,movedBox.x+movedBox.width/2,movedBox.y+20,0,scaled/2,550);
+    await expect.poll(()=>state.moves.length).toBe(1);
+    expect(state.moves[0].p_start_minute).toBe(570);
+    const scrollBefore=await page.evaluate(()=>scrollY);
+    await touchDrag(page,25,500,0,-160);
+    await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(scrollBefore);
+  });
+});
 function fixture(){
   const refs={clients:[{id:'anna',name:'Anna Test',archived:false,account:{balance:6}},{id:'jan',name:'Jan Test',archived:false,account:{balance:-2}}],
     horses:[{id:'rubin',name:'Rubin'}],instructors:[{id:'ania',name:'Ania',color:'#34d399'}],settings:[]};

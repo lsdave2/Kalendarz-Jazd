@@ -105,6 +105,12 @@ export function useLessonDrag<T extends TimedItem>(options:Options<T>){
     };
     const touchEnd=(e:TouchEvent)=>{if(gesture.current?.touch)end(e);};
     const touchCancel=()=>{if(gesture.current?.touch)cancel();};
+    // A second finger can land on another tile or the grid. Cancel every pending
+    // hold/drag before the calendar handles its pinch gesture.
+    const multiTouch=(e:TouchEvent)=>{if(e.touches.length>1&&gesture.current?.touch)cancel();};
+    document.addEventListener('touchstart',multiTouch,{capture:true,passive:true});
+    const trackpadPinch=(e:WheelEvent)=>{if(e.ctrlKey&&gesture.current)cancel();};
+    document.addEventListener('wheel',trackpadPinch,{capture:true,passive:true});
     node.addEventListener('pointerdown',pointerDown);node.addEventListener('pointermove',pointerMove);
     node.addEventListener('pointerup',pointerUp);node.addEventListener('pointercancel',pointerCancel);node.addEventListener('lostpointercapture',lostCapture);
     node.addEventListener('touchstart',touchStart,{passive:true});
@@ -114,6 +120,8 @@ export function useLessonDrag<T extends TimedItem>(options:Options<T>){
     node.addEventListener('touchend',touchEnd);node.addEventListener('touchcancel',touchCancel);
     return()=>{
       mounted=false;clearHold();stopScroll();gesture.current=null;latest.current.onDragActive(false);
+      document.removeEventListener('touchstart',multiTouch,true);
+      document.removeEventListener('wheel',trackpadPinch,true);
       node.removeEventListener('pointerdown',pointerDown);node.removeEventListener('pointermove',pointerMove);
       node.removeEventListener('pointerup',pointerUp);node.removeEventListener('pointercancel',pointerCancel);node.removeEventListener('lostpointercapture',lostCapture);
       node.removeEventListener('touchstart',touchStart);node.removeEventListener('touchmove',touchMove);

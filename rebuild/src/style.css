@@ -46,6 +46,8 @@ details summary { cursor:pointer; margin:10px 0; color:var(--text-secondary); fo
 .v2-backup-shortcut { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); z-index:1500; box-shadow:var(--shadow); }
 .modal { padding-bottom:72px; }
 .daily-calendar,.monthly-calendar { touch-action:pan-y pinch-zoom; }
+.day-schedule { touch-action:pan-y; overflow-anchor:none; }
+.day-schedule .lesson-tile { min-height:0; }
 .day-schedule { user-select:none; -webkit-user-select:none; }
 .modal.lesson-editor { padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px)); }
 .lesson-editor > .v2-heading { position:relative; display:block; margin-bottom:0; }
@@ -73,6 +75,7 @@ details summary { cursor:pointer; margin:10px 0; color:var(--text-secondary); fo
 .participant-cost .form-input { width:56px; padding:8px 4px; text-align:center; }
 .participant-cost span { color:var(--text-secondary); font-weight:500; }
 .settings-section h4 { margin:0 0 12px; }
+.share-schedule-preview { resize:vertical; min-height:180px; line-height:1.6; white-space:pre-wrap; }
 @media (max-width:380px) { .package-actions { gap:0; }.v2-row .btn { padding:10px 6px; font-size:.8rem; } }
 /* Finance controls use the original v1 layout and shared report styles. */
 .finance-sections { display:flex; flex-direction:column; gap:10px; }

@@ -5,6 +5,7 @@ import {rpc} from './api';
 import {addDays,minuteTime,legacyDateParts} from './dates';
 import type {Lesson,CalendarEvent,References,Setting} from './types';
 import {useLessonDrag} from './useLessonDrag';
+import {useCalendarZoom} from './useCalendarZoom';
 
 // Ported from src/views/CalendarView.js: retain the original geometry and markup.
 const SLOT_HEIGHT=120,MIN_SCALE=.6;
@@ -63,7 +64,7 @@ function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collap
     aria-label={t("Edytuj lekcję {0} o {1}",lesson.title||first?.client_name||title,minuteTime(lesson.start_minute))}
     data-date={date} data-end-minute={lesson.start_minute+lesson.duration_minutes} title={title}
     className={`lesson-tile ${cancelled||(!group&&!custom&&client?.archived)?'status-inactive':'status-neutral'} ${group||custom?'group-session':''} ${past?'past':''} ${cancelled?'cancelled':''} ${collapsed?'collapsed':''} ${dimmed?'instructor-filtered-out':''} ${drag.preview!==null?'dragging':''} ${drag.ready?'long-press-ready':''}`.trim()}
-    style={{marginTop:(lesson.start_minute-previousEnd)/60*slotHeight,height:Math.max(lesson.duration_minutes/60*slotHeight,24),
+    style={{marginTop:(lesson.start_minute-previousEnd)/60*slotHeight,height:lesson.duration_minutes/60*slotHeight,
       borderColor:color?`${color}66`:undefined,background:color?`linear-gradient(135deg, ${color}26, ${color}0c)`:undefined,
       position:'relative',width:'auto',minWidth:'100%',flexShrink:0,opacity:dimmed?.35:cancelled?.6:undefined,textDecoration:cancelled?'line-through':undefined,
       transform:drag.preview!==null?`translateY(${(drag.preview-lesson.start_minute)/60*slotHeight}px) scale(1.03)`:undefined,
@@ -97,7 +98,7 @@ function EventTile({event,slotHeight,startHour,endHour,previousEnd,admin,busy,on
     aria-label={t("Edytuj wydarzenie {0} o {1}",event.description,minuteTime(event.start_minute))} title={event.description}
     data-date={event.date} data-end-minute={event.end_minute}
     className={`lesson-tile calendar-event-tile ${drag.preview!==null?'dragging':''} ${drag.ready?'long-press-ready':''}`.trim()}
-    style={{marginTop:(event.start_minute-previousEnd)/60*slotHeight,height:Math.max(duration/60*slotHeight,24),position:'relative',width:'auto',minWidth:'100%',flexShrink:0,
+    style={{marginTop:(event.start_minute-previousEnd)/60*slotHeight,height:duration/60*slotHeight,position:'relative',width:'auto',minWidth:'100%',flexShrink:0,
       transform:drag.preview!==null?`translateY(${(drag.preview-event.start_minute)/60*slotHeight}px) scale(1.03)`:undefined,
       zIndex:drag.preview!==null?1000:undefined,transition:drag.preview!==null?'none':undefined}}
     onContextMenu={e=>{if(drag.ready||drag.preview!==null||navigator.maxTouchPoints>0)e.preventDefault();}}
@@ -148,7 +149,8 @@ export function DailyCalendar({date,lessons,events,settings,refs,admin,busy,revi
   const entries:CalendarEntry[]=[...visible.map(l=>({...l,tileType:'lesson' as const})),...visibleEvents.map(e=>({...e,tileType:'event' as const,duration_minutes:e.end_minute-e.start_minute}))];
   const navHeight=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h'))||60;
   const fit=viewport>0?Math.max(MIN_SCALE,(viewport-navHeight-24)/(Math.max(1,endHour-startHour)*SLOT_HEIGHT)):MIN_SCALE;
-  const slotHeight=SLOT_HEIGHT*Math.max(fit,...visible.map(l=>minimumTileHeight(l)/(l.duration_minutes/60*SLOT_HEIGHT)),...visibleEvents.map(e=>48/((e.end_minute-e.start_minute)/60*SLOT_HEIGHT)));
+  const baseHeight=SLOT_HEIGHT*Math.max(fit,...visible.map(l=>minimumTileHeight(l)/(l.duration_minutes/60*SLOT_HEIGHT)),...visibleEvents.map(e=>48/((e.end_minute-e.start_minute)/60*SLOT_HEIGHT)));
+  const {schedule,slotHeight}=useCalendarZoom(baseHeight,()=>{swipe.current=null;suppressClick.current=true;});
   const closed=(settings.find(s=>s.key==='closed_dates')?.value??[]).includes(date);
   const parts=legacyDateParts(date),clusters=overlapClusters(entries);
   const instructorMap=new Map<string,{id:string;name:string;color?:string}>();
@@ -202,7 +204,7 @@ export function DailyCalendar({date,lessons,events,settings,refs,admin,busy,revi
         aria-label={closed?t("Oznacz dzień jako otwarty"):t("Oznacz dzień jako zamknięty")} title={closed?t("Oznacz dzień jako otwarty"):t("Oznacz dzień jako zamknięty")} disabled={busy} onClick={onToggle}>
         <span className="toggle-text">{closed?t("Zamknięte"):t("Otwarte")}</span></button>:closed&&<span className="closed-badge active">{t("Zamknięte")}</span>}
     </div></div>
-    <div className="day-schedule" id="day-schedule" style={{minHeight:(endHour-startHour)*slotHeight}}>
+    <div ref={schedule} className="day-schedule" id="day-schedule" style={{minHeight:(endHour-startHour)*slotHeight}}>
       {Array.from({length:endHour-startHour},(_,i)=>{
         const h=startHour+i,top=i*slotHeight;
         return <Fragment key={h}><div className="hour-row"><div className="hour-content"/></div>

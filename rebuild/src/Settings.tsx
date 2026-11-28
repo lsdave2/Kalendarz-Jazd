@@ -5,6 +5,7 @@ import {downloadSnapshot} from './snapshot';
 import {Empty,Field,Icon,Modal,type Run} from './components';
 import {ReferenceEditor} from './Accounts';
 import {History} from './History';
+import {ShareSchedule} from './ShareSchedule';
 import {resolveLoginEmail} from './adminLogin';
 import type {References,Reference,Snapshot} from './types';
 export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{admin:boolean;loggedInEmail:string|null;refs:References;run:Run;busy:boolean;refresh:()=>Promise<void>;notify:(s:string)=>void}){
@@ -16,12 +17,16 @@ export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{adm
   const [hoursRevision,setHoursRevision]=useState<number|null>(hours?.revision??null),[hoursDirty,setHoursDirty]=useState(false);
   useEffect(()=>{if(!hoursDirty){setStart(hours?.value.start??8);setEnd(hours?.value.end??21);setHoursRevision(hours?.revision??null);}},[hours,hoursDirty]);
   const [exporting,setExporting]=useState(false),[checking,setChecking]=useState(false);
+  const [sharing,setSharing]=useState(false);
   return <>
     <section className="settings-section"><Field label={t('Język')}>
       <select id="setting-lang-select" className="form-input" value={language} onChange={e=>setLanguage(e.target.value as 'pl'|'en')}>
         <option value="pl" lang="pl">Polski</option><option value="en" lang="en">English</option>
       </select>
     </Field></section>
+    <section className="settings-section"><h4>{t('Udostępnij plan')}</h4>
+      <button className="btn btn-secondary v2-wide" disabled={busy} onClick={()=>setSharing(true)}><Icon name="share"/>{t('Udostępnij plan')}</button>
+    </section>
     <section className="settings-section"><h4>{t("Konto administratora")}</h4>
       {admin&&loggedInEmail&&<p className="v2-note" style={{overflowWrap:'anywhere'}}>{t('Zalogowano jako:')} <strong>{loggedInEmail}</strong></p>}
       {admin?<button className="btn btn-secondary v2-wide" disabled={busy||localTest} onClick={async()=>{await supabase!.auth.signOut();await refresh();}}>{t("Wyloguj")}</button>
@@ -55,5 +60,6 @@ export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{adm
       </fieldset></form></Modal>}
     {edit&&<ReferenceEditor {...edit} run={run} busy={busy} onClose={()=>setEdit(null)}/>}
     {audit&&<History kind="audit" onClose={()=>setAudit(false)}/>}
+    {sharing&&<ShareSchedule refs={refs} onClose={()=>setSharing(false)}/>}
   </>;
 }
