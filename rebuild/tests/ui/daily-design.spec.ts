@@ -231,7 +231,7 @@ for(const admin of [true,false])test(`previously closed dates use the regular ca
   });
   await page.goto('/#calendar/'+date.slice(0,7));
   const day=page.getByRole('button',{name:date,exact:true});
-  await expect(day).toHaveClass(/has-lessons/);
+  await expect(day.locator('.calendar-lesson-dot')).toHaveCount(3);
   await expect(day).not.toHaveClass(/\bclosed\b/);
   await day.click();
   await expect(page.locator('.lesson-tile').first()).toBeVisible();
