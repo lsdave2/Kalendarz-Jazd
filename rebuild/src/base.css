@@ -329,21 +329,6 @@ input, select, textarea { font-family: inherit; }
 .calendar-day.past {
   opacity: 0.45;
 }
-.calendar-day.closed {
-  background: linear-gradient(135deg, rgba(248, 113, 113, 0.22), rgba(248, 113, 113, 0.08));
-  border-color: rgba(248, 113, 113, 0.28);
-  color: #fecaca;
-}
-.calendar-day.closed:hover {
-  background: linear-gradient(135deg, rgba(248, 113, 113, 0.28), rgba(248, 113, 113, 0.14));
-  border-color: rgba(248, 113, 113, 0.4);
-}
-.calendar-day.closed.today {
-  border-color: var(--red);
-  background: linear-gradient(135deg, rgba(248, 113, 113, 0.28), rgba(124, 92, 252, 0.08));
-  color: #fee2e2;
-}
-
 .lesson-count-badge {
   position: absolute;
   top: 4px;
@@ -399,29 +384,6 @@ input, select, textarea { font-family: inherit; }
   color: var(--text-secondary);
   font-weight: 400;
 }
-.day-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-.closed-badge {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
-.closed-badge.active {
-  color: #fecaca;
-  background: rgba(248, 113, 113, 0.12);
-  border-color: rgba(248, 113, 113, 0.22);
-}
-
 .day-schedule {
   position: relative;
 }
@@ -1095,69 +1057,6 @@ select.form-input {
   font-weight: 600;
   line-height: 1.4;
   text-align: right;
-}
-
-/* Day Status Specific Toggle */
-.toggle-day-status {
-  width: 112px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
-  border-color: var(--border);
-  box-shadow: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 12px;
-}
-
-.toggle-day-status.active {
-  background: var(--red-soft);
-  border-color: rgba(248, 113, 113, 0.22);
-}
-
-.toggle-day-status:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-hover);
-}
-
-.toggle-day-status.active:hover {
-  background: rgba(248, 113, 113, 0.16);
-  border-color: rgba(248, 113, 113, 0.34);
-}
-
-.toggle-day-status .toggle-text {
-  position: static;
-  transform: none;
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: var(--green);
-  pointer-events: none;
-  transition: color var(--transition);
-  white-space: nowrap;
-}
-
-.toggle-day-status.active .toggle-text {
-  color: #fecaca;
-}
-
-.toggle-day-status::after,
-.toggle-day-status.active::after {
-  position: static;
-  flex: 0 0 10px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 0 3px var(--green-soft);
-  transform: none;
-}
-
-.toggle-day-status.active::after {
-  background: var(--red);
-  box-shadow: 0 0 0 3px var(--red-soft);
 }
 
 /* ── Buttons ────────────────────────────────────────────────────────── */

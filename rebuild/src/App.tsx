@@ -26,19 +26,19 @@ export function App(){
   const [loggedInEmail,setLoggedInEmail]=useState<string|null>(null);
   const [events,setEvents]=useState<CalendarEvent[]>([]),[eventEditor,setEventEditor]=useState<CalendarEvent>();
   const [editor,setEditor]=useState<Lesson|null|undefined>(),[review,setReview]=useState(false),[authTick,setAuthTick]=useState(0);
-  const generation=useRef(0),writeLock=useRef(false),activePage=useRef(page);activePage.current=page;
+  const generation=useRef(0),writeLock=useRef(false),activePage=useRef(page),timeColumnsAvailable=useRef(false);activePage.current=page;
   const monthSwipe=useRef<{id:number;x:number;y:number;month:string}|null>(null),suppressMonthClick=useRef(false);
   const navigate=(tab:Page['tab'],value?:string)=>{location.hash=tab+(value?'/'+value:'');};
   useEffect(()=>{const change=()=>{setPage(locationPage());setEditor(undefined);setEventEditor(undefined);setReview(false);};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
   const refresh=useCallback(async()=>{
     const current=++generation.current;setLoading(true);setLoadError('');
     try {
-      const health=await rpc<{admin:boolean;schema_version:number}>('hb_health');
+      const health=await rpc<{admin:boolean;schema_version:number;lesson_time_columns?:boolean}>('hb_health');
       if(health.schema_version!==1)throw new Error(t("Wersja bazy nie odpowiada aplikacji."));
       const range=monthRange(activePage.current.month);
       const [calendar,references]=await Promise.all([rpc<{lessons:Lesson[];events?:CalendarEvent[];settings:Setting[]}>('hb_calendar',{p_from:range.from,p_to:range.to}),
         health.admin?rpc<References>('hb_references'):Promise.resolve(emptyReferences)]);
-      if(current===generation.current){setAdmin(health.admin);setRefs(references);setLessons(calendar.lessons);setEvents(calendar.events??[]);setSettings(calendar.settings);setRevision(x=>x+1);setHasLoaded(true);}
+      if(current===generation.current){timeColumnsAvailable.current=health.lesson_time_columns===true;setAdmin(health.admin);setRefs(references);setLessons(calendar.lessons);setEvents(calendar.events??[]);setSettings(calendar.settings);setRevision(x=>x+1);setHasLoaded(true);}
     } catch(e){if(current===generation.current){setLoadError(errorMessage(e));setRefs(emptyReferences);setLessons([]);setEvents([]);setAdmin(false);}throw e;}
     finally{if(current===generation.current)setLoading(false);}
   },[]);
@@ -58,8 +58,6 @@ export function App(){
   }
   const selectedDate=page.date;
   const dayLessons=lessons.filter(l=>l.date===selectedDate);
-  const closed=settings.find(s=>s.key==='closed_dates');
-  const closedDates:string[]=closed?.value??[];
   const safeTab=!admin&&['clients','finances'].includes(page.tab)?'settings':page.tab;
   const title=safeTab==='calendar'?'Stajnia Rotmistrz':safeTab==='clients'?t("Klienci"):safeTab==='finances'?t("Finanse"):t("Ustawienia");
   const month=monthRange(page.month),days=Number(month.to.slice(-2)),weekday=(new Date(month.from+'T12:00:00Z').getUTCDay()+6)%7;
@@ -75,8 +73,10 @@ export function App(){
         <DailyCalendar date={selectedDate} lessons={dayLessons} events={events.filter(e=>e.date===selectedDate)} settings={settings} refs={refs} admin={admin} busy={busy||loading} reviewRevision={revision}
           onEdit={setEditor} onMonth={()=>navigate('calendar',page.month)} onNavigate={date=>navigate('calendar',date)} onReview={()=>setReview(true)}
           onEditEvent={setEventEditor} onMoveEvent={(event,startMinute)=>run('hb_move_event_time',{p_event_id:event.id,p_expected_revision:event.revision,p_start_minute:startMinute})}
-          onMove={(lesson,startMinute)=>run('hb_move_lesson_time',{p_lesson_id:lesson.id,p_expected_revision:lesson.revision,p_start_minute:startMinute})}
-          onToggle={()=>void run('hb_save_setting',{p_key:'closed_dates',p_expected_revision:closed?.revision??null,p_value:closedDates.includes(selectedDate)?closedDates.filter(d=>d!==selectedDate):[...closedDates,selectedDate]})}/>
+          onMove={(lesson,startMinute,columns)=>run('hb_move_lesson_time',{p_lesson_id:lesson.id,p_expected_revision:lesson.revision,p_start_minute:startMinute,
+            ...(timeColumnsAvailable.current&&columns?{p_columns:columns}:{})})}
+          onReorder={(lesson,column,peer,peerColumn)=>run('hb_reorder_lesson_tiles',{p_lesson_id:lesson.id,p_expected_revision:lesson.revision,p_column:column,
+            p_peer_id:peer.id,p_peer_revision:peer.revision,p_peer_column:peerColumn})}/>
         {admin&&<button className="fab" id="fab-add-lesson" aria-label={t("Dodaj lekcję")} disabled={busy||loading} onClick={()=>setEditor(null)}><Icon name="add"/></button>}
       </>:<div className="monthly-calendar" aria-busy={loading}
         onPointerDown={e=>{
@@ -109,7 +109,7 @@ export function App(){
           <button aria-label={t("Następny miesiąc")} onClick={()=>navigate('calendar',shiftMonth(page.month,1))}><Icon name="chevron_right"/></button></div></div>
         <div className="calendar-grid">{weekdays().map(x=><div className="calendar-day-label" key={x}>{x}</div>)}
           {Array.from({length:weekday},(_,i)=><div className="calendar-day empty" key={'blank'+i}/>)}
-          {Array.from({length:days},(_,i)=>{const d=`${page.month}-${String(i+1).padStart(2,'0')}`,count=lessons.filter(l=>l.date===d&&l.status!=='cancelled').length+events.filter(e=>e.date===d).length;return <button key={d} aria-label={d} className={`calendar-day ${d===today()?'today':''} ${d<today()?'past':''} ${count?'has-lessons':''} ${closedDates.includes(d)?'closed':''}`} onClick={()=>navigate('calendar',d)}>{i+1}{count>0&&<span className="lesson-count-badge">{count}</span>}</button>;})}
+          {Array.from({length:days},(_,i)=>{const d=`${page.month}-${String(i+1).padStart(2,'0')}`,count=lessons.filter(l=>l.date===d&&l.status!=='cancelled').length+events.filter(e=>e.date===d).length;return <button key={d} aria-label={d} className={`calendar-day ${d===today()?'today':''} ${d<today()?'past':''} ${count?'has-lessons':''}`} onClick={()=>navigate('calendar',d)}>{i+1}{count>0&&<span className="lesson-count-badge">{count}</span>}</button>;})}
         </div>
       </div>)}
       {safeTab==='clients'&&<Accounts refs={refs} run={run} busy={busy||loading}/>}

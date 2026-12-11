@@ -9,8 +9,10 @@ test('custom guests retain names and prices through edits, copying and backups w
   try{
     await asUser(db,admin);
     const known=await client(db,'Existing client');
+    const instructor=await rpc(db,'hb_save_reference',{p_operation_id:randomUUID(),p_kind:'instructors',p_expected_revision:null,
+      p_record:{name:'Assigned instructor',color:'#f59e0b'}});
     const draft=lesson(null,{kind:'custom'});
-    draft.bookings=[{id:randomUUID(),client_id:null,client_name:'  One-off visitor  ',billing_mode:'cash',cash_amount:175},
+    draft.bookings=[{id:randomUUID(),client_id:null,client_name:'  One-off visitor  ',instructor_id:instructor.id,billing_mode:'cash',cash_amount:175},
       {id:randomUUID(),client_id:known.id,billing_mode:'cash',cash_amount:125}];
     const operation=randomUUID();let saved=await save(db,draft,null,operation);
     assert.deepEqual(await save(db,draft,null,operation),saved);
@@ -22,6 +24,16 @@ test('custom guests retain names and prices through edits, copying and backups w
     assert.equal(saved.bookings.find(b=>b.id===visitor.id).guest_name,'Renamed visitor');
     const calendar=await rpc(db,'hb_calendar',{p_from:draft.date,p_to:draft.date});
     assert.ok(calendar.lessons[0].bookings.some(b=>b.client_name==='Renamed visitor'&&b.cash_amount===190));
+    await asUser(db,null,'anon');
+    const [publicLesson]=(await rpc(db,'hb_calendar',{p_from:draft.date,p_to:draft.date})).lessons;
+    const publicVisitor=publicLesson.bookings.find(b=>b.id===visitor.id);
+    assert.equal(publicVisitor.instructor_id,instructor.id);
+    assert.equal(publicVisitor.instructor_name,instructor.name);
+    assert.equal(publicVisitor.instructor_color,instructor.color);
+    assert.equal(publicLesson.bookings.find(b=>b.client_name===known.name).instructor_color,null);
+    assert.ok(!Object.hasOwn(publicVisitor,'cash_amount'));
+    assert.ok(!Object.hasOwn(publicLesson,'notes'));
+    await asUser(db,admin);
     const batch=await rpc(db,'hb_duplicate_lesson',{p_operation_id:randomUUID(),p_expected_revision:saved.revision,p_lesson:saved,p_weeks:2});
     assert.equal(batch.lessons.length,2);
     await rpc(db,'hb_move_lesson_time',{p_operation_id:randomUUID(),p_lesson_id:batch.lessons[0].id,p_expected_revision:batch.lessons[0].revision,p_start_minute:720});

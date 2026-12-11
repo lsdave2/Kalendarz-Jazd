@@ -32,7 +32,7 @@ test('auth membership, private tables, internal helpers, and snapshot export are
 test('unattended backup role can export but cannot read tables or perform app writes',async()=>{
   await asUser(db,null,'horsebook_backup');
   const snapshot=await rpc(db,'hb_backup_snapshot',{});
-  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,18);
+  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,21);
   await assert.rejects(client(db),/permission denied/);
   await assert.rejects(db.query('select * from horsebook.clients'),/permission denied/);
   await assert.rejects(db.query('delete from horsebook.accounts'),/permission denied/);
@@ -40,6 +40,50 @@ test('unattended backup role can export but cannot read tables or perform app wr
   await assert.rejects(rpc(db,'hb_backup_snapshot',{}),/permission denied/);
   await asUser(db,admin);
   await assert.rejects(rpc(db,'hb_backup_snapshot',{}),/permission denied/);
+});
+
+test('sideways reorder is atomic and revision checked, leaves bookings intact, and resets on a time move',async()=>{
+  const firstClient=await client(db,'Tile order A'),secondClient=await client(db,'Tile order B');
+  const date='2026-09-10',first=await save(db,lesson(firstClient.id,{date,start_minute:600}));
+  const second=await save(db,lesson(secondClient.id,{date,start_minute:615}));
+  const args={p_operation_id:randomUUID(),p_lesson_id:first.id,p_expected_revision:first.revision,p_column:1,
+    p_peer_id:second.id,p_peer_revision:second.revision,p_peer_column:0};
+  const before=await rpc(db,'hb_export_snapshot',{});
+  const reordered=await rpc(db,'hb_reorder_lesson_tiles',args);
+  assert.deepEqual(await rpc(db,'hb_reorder_lesson_tiles',args),reordered);
+  await assert.rejects(rpc(db,'hb_reorder_lesson_tiles',{...args,p_operation_id:randomUUID()}),/Lesson changed/);
+  const after=await rpc(db,'hb_export_snapshot',{});
+  for(const key of ['bookings','decisions','credit_entries','accounts'])assert.deepEqual(after.data[key],before.data[key]);
+  assert.equal(after.data.audit_events.filter(row=>row.operation_id===args.p_operation_id&&row.table_name==='lessons').length,2);
+  await asUser(db,null,'anon');
+  const calendar=await rpc(db,'hb_calendar',{p_from:date,p_to:date});
+  assert.deepEqual(calendar.lessons.map(l=>[l.start_minute,l.duration_minutes,l.calendar_column]),[[600,60,1],[615,60,0]]);
+  await asUser(db,admin);
+  const moved=await rpc(db,'hb_move_lesson_time',{p_operation_id:randomUUID(),p_lesson_id:first.id,p_expected_revision:first.revision+1,p_start_minute:720});
+  assert.equal(moved.calendar_column,null);
+});
+
+test('a time move saves its column plan atomically and updates only the moved lesson’s booking revisions',async()=>{
+  const firstClient=await client(db,'Planned column A'),secondClient=await client(db,'Planned column B');
+  const date='2026-09-11',first=await save(db,lesson(firstClient.id,{date,start_minute:540}));
+  const second=await save(db,lesson(secondClient.id,{date,start_minute:600}));
+  const args={p_operation_id:randomUUID(),p_lesson_id:first.id,p_expected_revision:first.revision,p_start_minute:615,
+    p_columns:[{id:first.id,revision:first.revision,calendar_column:0},{id:second.id,revision:second.revision,calendar_column:1}]};
+  const before=await rpc(db,'hb_export_snapshot',{});
+  await assert.rejects(rpc(db,'hb_move_lesson_time',{...args,p_columns:[args.p_columns[0],{...args.p_columns[1],revision:0}]}),/column plan changed/);
+  await assert.rejects(rpc(db,'hb_move_lesson_time',{...args,p_columns:[args.p_columns[0],{...args.p_columns[1],calendar_column:0}]}),/cannot share/);
+  assert.deepEqual((await rpc(db,'hb_export_snapshot',{})).data,before.data);
+  const moved=await rpc(db,'hb_move_lesson_time',args);
+  assert.deepEqual(await rpc(db,'hb_move_lesson_time',args),moved);
+  assert.equal(moved.calendar_column,0);assert.equal(moved.start_minute,615);
+  assert.equal(moved.bookings[0].revision,first.bookings[0].revision+1);
+  const calendar=await rpc(db,'hb_calendar',{p_from:date,p_to:date});
+  const other=calendar.lessons.find(l=>l.id===second.id);
+  assert.equal(other.calendar_column,1);assert.equal(other.start_minute,600);
+  assert.equal(other.bookings[0].revision,second.bookings[0].revision);
+  const after=await rpc(db,'hb_export_snapshot',{});
+  assert.equal(after.data.audit_events.filter(row=>row.operation_id===args.p_operation_id&&row.table_name==='lessons').length,2);
+  assert.deepEqual(after.data.credit_entries,before.data.credit_entries);
 });
 
 test('shared settings and finance edits enforce revisions and retries without touching credits',async()=>{

@@ -117,7 +117,7 @@ async function mockCalendar(page:Page,state:ReturnType<typeof fixture>,freeze=fa
     await route.fulfill({json:{result}});
   });
   await page.goto('/#calendar/'+date);
-  await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   await page.addStyleTag({content:'.page {animation:none;}'});
   await page.evaluate(()=>document.fonts.ready);
 }
@@ -180,7 +180,11 @@ async function geometry(page:Page){
   });
 }
 for(const width of [390,916])test(`daily grid and lesson tiles match the original at ${width}px`,async({page,context})=>{
-  await page.setViewportSize({width,height:844});const state=fixture();await mockCalendar(page,state,true);
+  await page.setViewportSize({width,height:844});const state=fixture();
+  state.refs.instructors.push({id:'kuba',name:'Kuba',color:'#f59e0b'});
+  const custom=state.lessons.find(l=>l.kind==='custom')!;
+  Object.assign(custom.bookings[1],{instructor_id:'kuba',instructor_name:'Kuba'});
+  await mockCalendar(page,state,true);
   const reference=await context.newPage();await reference.setViewportSize({width,height:844});
   try{
     await legacyReference(reference,state);
@@ -198,13 +202,11 @@ for(const width of [390,916])test(`daily grid and lesson tiles match the origina
     await page.screenshot({path:`test-results/daily-restored-${width}.png`,fullPage:true});
     await reference.screenshot({path:`test-results/daily-original-${width}.png`,fullPage:true});
   }finally{await reference.close();}
-  const review=await page.getByRole('button',{name:'Przejrzyj kredyty'}).boundingBox(),toggle=await page.locator('.toggle-day-status').boundingBox();
+  const review=await page.getByRole('button',{name:'Przejrzyj kredyty'}).boundingBox();
   expect(review!.width).toBe(review!.height);
-  expect(review!.x+review!.width).toBeLessThan(toggle!.x);
-  expect(review!.y+review!.height/2).toBe(toggle!.y+toggle!.height/2);
 });
 
-test('live time line advances; status toggle uses a focused save and back arrow opens the month',async({page})=>{
+test('live time line advances and the back arrow opens the month',async({page})=>{
   const state=fixture();state.lessons=[];await mockCalendar(page,state);
   await expect(page.locator('.app-header')).toHaveCount(0);
   await expect(page.locator('.day-header h2')).toHaveText('8 Październik 2026');
@@ -213,27 +215,42 @@ test('live time line advances; status toggle uses a focused save and back arrow 
   await expect(page.locator('.time-indicator-dot')).toHaveCSS('animation-name','time-pulse');
   await page.clock.fastForward(60_000);
   await expect.poll(()=>line.evaluate(node=>parseFloat((node as HTMLElement).style.top))).toBeGreaterThan(before);
-  const closed=page.getByRole('button',{name:'Oznacz dzień jako zamknięty'});
-  await closed.click();await expect(page.locator('.toggle-day-status')).toHaveAttribute('aria-pressed','true');
-  expect(state.settings.find(s=>s.key==='closed_dates').value).toEqual([date]);
-  await page.getByRole('button',{name:'Oznacz dzień jako otwarty'}).click();await expect(page.locator('.toggle-day-status')).toHaveAttribute('aria-pressed','false');
   await page.getByRole('button',{name:'Widok miesiąca',exact:true}).click();
   await expect(page.locator('.calendar-grid')).toBeVisible();await expect(line).toHaveCount(0);
   await expect(page.locator('.app-header')).toBeVisible();
 });
 
+for(const admin of [true,false])test(`previously closed dates use the regular calendar for ${admin?'admins':'signed-out visitors'}`,async({page})=>{
+  const state=fixture();
+  const settings=[{key:'closed_dates',value:[date],revision:1}];
+  await page.route('**/test-api/rpc',async route=>{
+    const {name}=route.request().postDataJSON();
+    const result=name==='hb_health'?{admin,schema_version:1}:name==='hb_calendar'?{lessons:state.lessons,settings}:
+      name==='hb_references'?{...state.refs,settings}:0;
+    await route.fulfill({json:{result}});
+  });
+  await page.goto('/#calendar/'+date.slice(0,7));
+  const day=page.getByRole('button',{name:date,exact:true});
+  await expect(day).toHaveClass(/has-lessons/);
+  await expect(day).not.toHaveClass(/\bclosed\b/);
+  await day.click();
+  await expect(page.locator('.lesson-tile').first()).toBeVisible();
+  await expect(page.locator('.toggle-day-status,.closed-badge')).toHaveCount(0);
+  if(admin)await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
+});
+
 test('horizontal mouse drags change days; short/vertical drags and ordinary lesson clicks retain their behavior',async({page})=>{
   await mockCalendar(page,fixture());
   await mouseDrag(page,280,430,-130,0);await expect(page).toHaveURL(/#calendar\/2026-10-09$/);
-  await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   await mouseDrag(page,140,430,130,0);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
-  await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   await mouseDrag(page,280,430,-40,0);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
   await mouseDrag(page,280,430,10,-120);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
   const tile=page.locator('.lesson-tile').first(),rect=(await tile.boundingBox())!;
   await mouseDrag(page,rect.x+rect.width-10,rect.y+15,-100,0);
   await expect(page).toHaveURL(/#calendar\/2026-10-09$/);await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   await mouseDrag(page,140,430,130,0);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
   await tile.click();await expect(page.getByRole('dialog',{name:'Edytuj lekcję'})).toBeVisible();
 });
@@ -245,9 +262,9 @@ test.describe('native touch calendar gestures',()=>{
     const tile=page.locator('.lesson-tile').first(),rect=(await tile.boundingBox())!;
     await touchDrag(page,rect.x+rect.width-10,rect.y+15,-110,0);
     await expect(page).toHaveURL(/#calendar\/2026-10-09$/);await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('.toggle-day-status')).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
     await touchDrag(page,140,430,130,0);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
-    await expect(page.locator('.toggle-day-status')).toBeEnabled();
+    await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
     await touchDrag(page,280,430,-35,0);await expect(page).toHaveURL(/#calendar\/2026-10-08$/);
     await touchDrag(page,280,500,0,-220);
     await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
@@ -269,6 +286,31 @@ test.describe('native touch calendar gestures',()=>{
     await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
     expect(state.moves).toHaveLength(1);await expect(page.getByRole('dialog')).toHaveCount(0);
   });
+});
+
+for(const input of ['mouse','touch'] as const)test(`${input} lesson hold stays on the day even without a sideways drop target`,async({page})=>{
+  const state=fixture();state.lessons=state.lessons.slice(0,1);await mockCalendar(page,state);
+  const tile=page.locator('.lesson-tile'),bounds=(await tile.boundingBox())!,x=bounds.x+bounds.width/2,y=bounds.y+20;
+  const session=input==='touch'?await page.context().newCDPSession(page):null;
+  try{
+    if(session)await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    else{await page.mouse.move(x,y);await page.mouse.down();}
+    await expect(tile).toHaveClass(/long-press-ready/);
+    await expect(tile).toHaveCSS('outline-style','solid');
+    expect(await page.locator('.day-schedule').evaluate(node=>getComputedStyle(node,'::after').content)).toBe('""');
+    await expect(page.locator('.lesson-layout-preview')).toHaveCount(0);
+    if(session){
+      await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-85,y}]});
+      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }else{await page.mouse.move(x-85,y,{steps:8});await page.mouse.up();}
+  }finally{await session?.detach();}
+  await expect(tile).not.toHaveClass(/long-press-ready/);
+  await expect(page).toHaveURL(new RegExp(date+'$'));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(state.moves).toHaveLength(0);
+  if(input==='touch')await touchDrag(page,x,y,-85,0);
+  else await mouseDrag(page,x,y,-85,0);
+  await expect(page).toHaveURL(/#calendar\/2026-10-09$/);
 });
 
 for(const input of ['mouse','touch'] as const)test(`${input} lesson drag scrolls at both edges while held and stops away from the edges or on release`,async({page})=>{
@@ -348,7 +390,7 @@ test('same-slot drags and cancelled gestures do not save; upward drags stop at t
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+45,{steps:8});
   await expect(tile).toHaveClass(/dragging/);await tile.dispatchEvent('pointercancel',{pointerType:'mouse',pointerId:1,isPrimary:true});
   await page.mouse.up();await expect(tile).not.toHaveClass(/dragging/);expect(state.moves).toHaveLength(0);
-  // Cancellation uses the legacy transform transition to return to the grid.
+  // The cancelled preview returns to the original grid position before another drag.
   await expect.poll(async()=>Math.abs((await tile.boundingBox())!.y-rect.y)).toBeLessThan(1);
   const height=await page.locator('.hour-line:not(.half-hour)').nth(1).evaluate(n=>parseFloat((n as HTMLElement).style.top));
   await mouseDrag(page,x,y,0,-height*2);
@@ -394,6 +436,41 @@ test('instructor tags switch focus and toggle all colors without moving lessons 
   await expect(page.locator('.instructor-filtered-out')).toHaveCount(0);
   await expect(kuba).toHaveAttribute('aria-pressed','false');
   expect(await positions()).toEqual(before);expect(writes).toEqual([]);
+});
+
+test('signed-out viewers see instructor tags and tile colors for custom lessons',async({page})=>{
+  const state=fixture(),custom=state.lessons.find(l=>l.kind==='custom')!;
+  const mixed={...custom,instructor_id:null,instructor_name:null,instructor_color:null,bookings:[
+    {id:'a',client_name:'First guest',removed:false,instructor_id:'ania',instructor_name:'Ania',instructor_color:'#34d399'},
+    {id:'b',client_name:'Second guest',removed:false,instructor_id:'kuba',instructor_name:'Kuba',instructor_color:'#f59e0b'},
+  ]};
+  const [first,second]=mixed.bookings;
+  const single={...mixed,id:'single',start_minute:720,bookings:[first,
+    {...first,id:'c',client_name:'Third guest'}, {...second,removed:true}]};
+  const unassigned={...mixed,id:'unassigned',start_minute:780,bookings:[{id:'d',client_name:'Fourth guest',removed:false}]};
+  const individual=state.lessons.find(l=>l.kind==='individual')!;
+  const calls:string[]=[];
+  await page.route('**/test-api/rpc',async route=>{
+    const {name}=route.request().postDataJSON();calls.push(name);
+    const result=name==='hb_health'?{admin:false,schema_version:1}:{lessons:[individual,mixed,single,unassigned],events:[],settings:[]};
+    await route.fulfill({json:{result}});
+  });
+  await page.goto('/#calendar/'+date);
+  const tiles=page.locator('.lesson-tile');
+  const mixedTile=tiles.filter({hasText:'Second guest'}),singleTile=tiles.filter({hasText:'Third guest'}),unassignedTile=tiles.filter({hasText:'Fourth guest'});
+  for(const [name,color] of [['Ania','rgb(52, 211, 153)'],['Kuba','rgb(245, 158, 11)']]){
+    await expect(mixedTile.locator('.tile-participant-package').filter({hasText:name})).toHaveCSS('color',color);
+    await expect(page.getByRole('button',{name,exact:true}).locator('.calendar-instructor-dot')).toHaveCSS('background-color',color);
+  }
+  const individualTile=tiles.filter({hasText:'Anna Test'});
+  for(const property of ['background-image','border-top-color']){
+    await expect(singleTile).toHaveCSS(property,await individualTile.evaluate((tile,key)=>getComputedStyle(tile).getPropertyValue(key),property));
+    await expect(unassignedTile).toHaveCSS(property,await mixedTile.evaluate((tile,key)=>getComputedStyle(tile).getPropertyValue(key),property));
+  }
+  await expect(singleTile.locator('.tile-group-dot')).toHaveCSS('background-color','rgb(52, 211, 153)');
+  await expect(mixedTile.locator('.tile-group-dot')).toHaveCount(0);
+  await expect(unassignedTile.locator('.tile-group-dot')).toHaveCount(0);
+  expect(calls).not.toContain('hb_references');
 });
 
 test('review icon refreshes pending count and never shows an unavailable count as complete',async({page})=>{

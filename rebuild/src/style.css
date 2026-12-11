@@ -49,6 +49,21 @@ details summary { cursor:pointer; margin:10px 0; color:var(--text-secondary); fo
 .day-schedule { touch-action:pan-y; overflow-anchor:none; }
 .day-schedule .lesson-tile { min-height:0; }
 .day-schedule { user-select:none; -webkit-user-select:none; }
+.day-schedule:has([data-lesson-id]:is(.long-press-ready,.dragging))::after {
+  content:""; position:absolute; inset:0; z-index:40; pointer-events:none;
+  background:color-mix(in srgb,var(--bg-primary) 38%,transparent);
+}
+.day-schedule [data-lesson-id]:is(.long-press-ready,.dragging) {
+  outline:2px solid var(--accent); outline-offset:1px; background-color:var(--bg-card);
+  box-shadow:var(--shadow-lg); filter:none; animation:none;
+}
+.day-schedule:has([data-lesson-id].dragging) .lesson-tile:not(.dragging) { transition:box-shadow var(--transition),transform .1s ease,translate .16s ease-out; }
+.day-schedule .lesson-layout-preview { z-index:41; }
+.day-schedule .lesson-tile.lesson-time-dragging { transition:left .14s ease-out,width .14s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .day-schedule:has([data-lesson-id].dragging) .lesson-tile:not(.dragging) { transition:box-shadow var(--transition),transform .1s ease; }
+  .day-schedule .lesson-tile.lesson-time-dragging { transition:none; }
+}
 .modal.lesson-editor { padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px)); }
 .lesson-editor > .v2-heading { position:relative; display:block; margin-bottom:0; }
 .lesson-editor > .v2-heading .header-btn { position:absolute; right:0; top:-6px; }

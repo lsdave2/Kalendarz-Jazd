@@ -12,7 +12,7 @@ const yesterday=prior.toISOString().slice(0,10);
 const draft=lesson(alice.id,{date:yesterday,kind:'group',title:'Grupa testowa',instructor_id:instructor.id});
 draft.bookings[0].horse_id=horse.id;draft.bookings.push({id:randomUUID(),client_id:bob.id,billing_mode:'package',units:1,attendance:'no_show'});
 await save(db,draft);
-const allowed=new Set(['hb_health','hb_calendar','hb_references','hb_review_queue','hb_review_count','hb_review_credits','hb_save_lesson','hb_delete_lesson','hb_move_lesson_time',
+const allowed=new Set(['hb_health','hb_calendar','hb_references','hb_review_queue','hb_review_count','hb_review_credits','hb_save_lesson','hb_delete_lesson','hb_move_lesson_time','hb_reorder_lesson_tiles',
   'hb_cancel_lesson','hb_create_series','hb_duplicate_lesson','hb_stop_series','hb_save_reference','hb_adjust_credits','hb_history',
   'hb_save_setting','hb_finances','hb_save_finance','hb_integrity','hb_export_snapshot','hb_save_event','hb_move_event_time','hb_delete_event']);
 let queue=Promise.resolve();

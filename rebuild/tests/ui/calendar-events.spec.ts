@@ -49,7 +49,7 @@ for(const width of [390,916])test(`calendar events create, edit, drag, swipe and
   await tile.click();await expect(page.getByRole('dialog',{name:'Edytuj wydarzenie'})).toBeVisible();
   await page.getByLabel('Opis').fill(description+' — poprawione');await page.getByRole('button',{name:'Aktualizuj'}).click();
   const changed=page.getByRole('button',{name:`Edytuj wydarzenie ${description} — poprawione o 10:15`,exact:true});await expect(changed).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   const height=await page.locator('.hour-line:not(.half-hour)').nth(1).evaluate(n=>parseFloat((n as HTMLElement).style.top));
   const rect=(await changed.boundingBox())!;await mouseDrag(page,rect.x+rect.width/2,rect.y+20,0,height/2);
   const moved=page.getByRole('button',{name:`Edytuj wydarzenie ${description} — poprawione o 10:45`,exact:true});
@@ -70,6 +70,64 @@ for(const width of [390,916])test(`calendar events create, edit, drag, swipe and
   expect(audit).toHaveLength(4);expect(audit.filter((x:any)=>x.before_row===null)).toHaveLength(1);expect(audit.filter((x:any)=>x.after_row===null)).toHaveLength(1);
 });
 
+test('event duration presets and custom hours follow start time changes and save the end time',async({page})=>{
+  const date='2026-10-09',description='Long event';
+  await page.goto('/#calendar/'+date);
+  await page.getByRole('button',{name:'Dodaj lekcję'}).click();
+  await page.getByLabel('Rodzaj wpisu').selectOption('event');
+  const modal=page.getByRole('dialog');
+  const duration=modal.getByLabel('Czas trwania');
+  const start=modal.getByRole('button',{name:'Czas rozpoczęcia'});
+  const end=modal.getByRole('button',{name:'Czas zakończenia'});
+  await expect(duration).toHaveValue('60');
+  expect(await duration.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value)))
+    .toEqual([...Array.from({length:24},(_,i)=>String((i+1)*30)),'custom']);
+  const twelveHours=duration.locator('option[value="720"]');
+  await expect(twelveHours).toBeDisabled();
+  await duration.selectOption('30');
+  await expect(end).toContainText('10:30');
+  await chooseTime(modal,'Czas rozpoczęcia','08:00');
+  await expect(duration).toHaveValue('30');
+  await expect(end).toContainText('08:30');
+  await expect(twelveHours).toBeEnabled();
+  await duration.selectOption('720');
+  await expect(end).toContainText('20:00');
+  await start.click();
+  await expect(modal.getByRole('listbox',{name:'Godziny'}).getByRole('option')).toHaveText(['08','09']);
+  await modal.getByRole('listbox',{name:'Godziny'}).getByRole('option',{name:'09',exact:true}).click();
+  await expect(modal.getByRole('listbox',{name:'Minuty'}).getByRole('option')).toHaveText(['00']);
+  await expect(duration).toHaveValue('720');
+  await expect(end).toContainText('21:00');
+  await modal.getByRole('button',{name:'Gotowe',exact:true}).click();
+  await chooseTime(modal,'Czas rozpoczęcia','08:00');
+  await chooseTime(modal,'Czas zakończenia','20:15');
+  const custom=modal.getByRole('spinbutton',{name:'Liczba godzin'});
+  await expect(duration).toHaveValue('custom');
+  await expect(custom).toHaveValue('12.25');
+  await duration.selectOption('720');
+  await expect(custom).toHaveCount(0);
+  await duration.selectOption('custom');
+  await expect(custom).toBeVisible();
+  await modal.getByLabel('Opis').fill(description);
+  await custom.fill('13.5');
+  await modal.getByRole('button',{name:'Utwórz'}).click();
+  await expect(modal).toBeVisible();
+  await expect(end).toContainText('20:00');
+  await custom.fill('12.6');
+  await expect(end).toContainText('20:36');
+  await chooseTime(modal,'Czas rozpoczęcia','08:15');
+  await expect(custom).toHaveValue('12.6');
+  await expect(end).toContainText('20:51');
+  await modal.getByRole('button',{name:'Utwórz'}).click();
+  await expect(modal).toHaveCount(0);
+  await page.reload();
+  const tile=page.getByRole('button',{name:`Edytuj wydarzenie ${description} o 08:15`});
+  await expect(tile).toContainText('08:15–20:51');
+  await tile.click();
+  await expect(duration).toHaveValue('custom');
+  await expect(custom).toHaveValue('12.6');
+});
+
 test('event touch hold moves both times and a lost response retries once without duplicate audit',async({page,request})=>{
   const rpc=async(name:string,args:Record<string,unknown>={})=>{
     const response=await request.post('/test-api/rpc',{data:{name,args}});expect(response.ok()).toBeTruthy();return (await response.json()).result;
@@ -83,10 +141,10 @@ test('event touch hold moves both times and a lost response retries once without
   });
   await page.goto('/#calendar/'+date);
   const tile=page.getByRole('button',{name:`Edytuj wydarzenie ${description} o 13:00`,exact:true});await expect(tile).toBeVisible();
-  await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   const height=await page.locator('.hour-line:not(.half-hour)').nth(1).evaluate(n=>parseFloat((n as HTMLElement).style.top));
   const drag=async()=>{const rect=(await tile.boundingBox())!;await touchDrag(page,rect.x+rect.width/2,rect.y+20,0,height/2,550);};
-  await drag();await expect(page.getByRole('status')).toBeVisible();await expect(page.locator('.calendar-event-tile.dragging')).toHaveCount(0);await expect(tile).toBeVisible();await expect(page.locator('.toggle-day-status')).toBeEnabled();
+  await drag();await expect(page.getByRole('status')).toBeVisible();await expect(page.locator('.calendar-event-tile.dragging')).toHaveCount(0);await expect(tile).toBeVisible();await expect(page.getByRole('button',{name:'Dodaj lekcję',exact:true})).toBeEnabled();
   await drag();const moved=page.getByRole('button',{name:`Edytuj wydarzenie ${description} o 13:30`,exact:true});await expect(moved).toBeVisible();await expect(moved).toContainText('13:30–14:15');
   expect(moves).toHaveLength(2);expect(moves[0]).toEqual(moves[1]);
   const snapshot=await rpc('hb_export_snapshot');expect(snapshot.data.events.find((x:any)=>x.id===id)).toMatchObject({start_minute:810,end_minute:855,revision:saved.revision+1});
