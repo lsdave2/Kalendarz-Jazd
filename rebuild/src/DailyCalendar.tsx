@@ -6,6 +6,7 @@ import {addDays,minuteTime,legacyDateParts} from './dates';
 import type {Lesson,CalendarEvent,References,Setting,LessonColumnAssignment} from './types';
 import {useLessonDrag,type LessonReorder} from './useLessonDrag';
 import {useCalendarZoom} from './useCalendarZoom';
+import {assignedInstructors,calendarInstructor} from './calendarInstructors';
 
 // Ported from src/views/CalendarView.js: retain the original geometry and markup.
 const SLOT_HEIGHT=120,MIN_SCALE=.6;
@@ -174,10 +175,6 @@ function warsawNow(now:Date){
 function displayName(lesson:Lesson){
   return lesson.kind==='group'?t("Grupowa"):lesson.kind==='custom'?t("Niestandardowa"):lesson.title||lesson.bookings.find(b=>!b.removed)?.client_name||'';
 }
-function assignedInstructors(lesson:Lesson){
-  const ids=lesson.kind==='custom'?lesson.bookings.filter(b=>!b.removed).map(b=>b.instructor_id):[lesson.instructor_id];
-  return [...new Set(ids.filter((id):id is string=>Boolean(id)))];
-}
 function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collapsed,now,refs,admin,canEdit,busy,dimmed,placement,onEdit,onMove,onTimePreview,reorder,onDragActive}:{
   lesson:Lesson;date:string;slotHeight:number;previousEnd:number;collapsed:boolean;now:ReturnType<typeof warsawNow>;
   refs:References;admin:boolean;canEdit:boolean;busy:boolean;dimmed:boolean;placement?:TilePlacement;onEdit:(lesson:Lesson)=>void;
@@ -197,9 +194,7 @@ function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collap
   let instructorColor=lesson.instructor_color;
   if(custom){
     const instructors=assignedInstructors(lesson),[id]=instructors;
-    instructorColor=instructors.length===1
-      ? refs.instructors.find(i=>i.id===id)?.color??participants.find(b=>b.instructor_id===id)?.instructor_color??undefined
-      : undefined;
+    instructorColor=instructors.length===1?calendarInstructor(lesson,id,refs.instructors).color??undefined:undefined;
   }
   const color=cancelled?undefined:instructorColor;
   const past=date<now.date||(date===now.date&&(lesson.start_minute+lesson.duration_minutes)*60<now.minutes*60+now.seconds);
@@ -311,9 +306,7 @@ export function DailyCalendar({date,lessons,events,settings,refs,admin,canEditLe
   const preview=layoutPreview&&visible.some(lesson=>lesson.id===layoutPreview.source.id&&lesson.revision===layoutPreview.source.revision)?layoutPreview:null;
   const instructorMap=new Map<string,{id:string;name:string;color?:string|null}>();
   for(const lesson of visible)for(const id of assignedInstructors(lesson)){
-    const reference=refs.instructors.find(i=>i.id===id),booking=lesson.bookings.find(b=>!b.removed&&b.instructor_id===id);
-    const name=reference?.name??(lesson.kind==='custom'?booking?.instructor_name:lesson.instructor_name);
-    const color=reference?.color??(lesson.kind==='custom'?booking?.instructor_color:lesson.instructor_color);
+    const {name,color}=calendarInstructor(lesson,id,refs.instructors);
     if(name)instructorMap.set(id,{id,name,color});
   }
   const instructors=[...instructorMap.values()];

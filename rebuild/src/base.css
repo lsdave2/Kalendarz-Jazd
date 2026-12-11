@@ -273,7 +273,7 @@ input, select, textarea { font-family: inherit; }
 
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
 }
 .calendar-day-label {
@@ -286,14 +286,20 @@ input, select, textarea { font-family: inherit; }
   padding: 4px 0 8px;
 }
 .calendar-day {
+  --lesson-dot-size: clamp(4px, 1.3vw, 6px);
+  --lesson-dot-gap: 2px;
+  width: 100%;
   aspect-ratio: 1;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  gap: 4px;
+  padding: clamp(4px, 1.25vw, 8px);
   border-radius: var(--radius-sm);
   font-size: 0.85rem;
   font-weight: 500;
+  line-height: 1.15;
   cursor: pointer;
   transition: all var(--transition);
   position: relative;
@@ -305,6 +311,7 @@ input, select, textarea { font-family: inherit; }
   border-color: var(--border-hover);
   transform: scale(1.04);
 }
+.calendar-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .calendar-day.empty {
   background: transparent;
   border: none;
@@ -317,32 +324,31 @@ input, select, textarea { font-family: inherit; }
   font-weight: 700;
   color: var(--accent-hover);
 }
-.calendar-day.has-lessons::after {
-  content: '';
-  position: absolute;
-  bottom: 6px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.calendar-day.past {
-  opacity: 0.45;
-}
-.lesson-count-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  background: var(--accent);
-  color: white;
-  font-size: 0.55rem;
-  font-weight: 700;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+.calendar-day.past .calendar-day-number { color: var(--text-secondary); }
+.calendar-lesson-dots {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--lesson-dot-gap);
+  width: min(100%, calc(4 * var(--lesson-dot-size) + 3 * var(--lesson-dot-gap)));
+}
+.calendar-lesson-dot {
+  flex: none;
+  width: var(--lesson-dot-size);
+  height: var(--lesson-dot-size);
+  border-radius: 50%;
+}
+.month-instructor-legend {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+  list-style: none;
+}
+.month-instructor-legend .calendar-instructor-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ── Day View ───────────────────────────────────────────────────────── */

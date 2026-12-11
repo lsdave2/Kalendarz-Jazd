@@ -1,6 +1,39 @@
 import {test,expect} from '@playwright/test';
 import {mouseDrag,touchDrag} from './gestures';
 
+test('month tiles show one dot per scheduled lesson and a matching instructor legend',async({page})=>{
+  await page.setViewportSize({width:320,height:780});
+  const date='2026-12-17',eventDate='2026-12-18';
+  const lesson={date,kind:'individual',status:'scheduled',start_minute:600,bookings:[]};
+  const marta={instructor_id:'marta',instructor_name:'Marta',instructor_color:'#34d399'};
+  const kasia={instructor_id:'kasia',instructor_name:'Kasia',instructor_color:'#60a5fa'};
+  const lessons=[
+    {...lesson,...marta,id:'marta-lesson'},
+    ...Array.from({length:26},(_,i)=>({...lesson,...kasia,id:`kasia-${i}`})),
+    {...lesson,id:'unassigned',instructor_id:null},
+    {...lesson,id:'cancelled',status:'cancelled',instructor_id:'ola',instructor_name:'Ola'},
+    {...lesson,id:'custom',kind:'custom',instructor_id:null,bookings:[marta,kasia,{...marta,removed:true}]},
+    {...lesson,id:'legacy',kind:'custom',instructor_id:null,bookings:[{instructor_name:'Marta'}]},
+  ];
+  await page.route('**/test-api/rpc',route=>{
+    const {name}=route.request().postDataJSON();
+    return route.fulfill({json:{result:name==='hb_health'?{admin:false,schema_version:1}:{lessons,events:[{date:eventDate}],settings:[]}}});
+  });
+  await page.goto('/#calendar/2026-12');
+
+  const day=page.getByRole('button',{name:date,exact:true}),dots=day.locator('.calendar-lesson-dot');
+  await expect(day).toHaveText('17');
+  await expect(dots).toHaveCount(30);
+  await expect(dots.first()).toHaveCSS('background-color','rgb(96, 165, 250)');
+  await expect(dots.nth(26)).toHaveCSS('background-image',/conic-gradient/);
+  await expect(dots.nth(27)).toHaveCSS('background-color','rgb(52, 211, 153)');
+  await expect(dots.last()).toHaveCSS('background-color','rgb(124, 92, 252)');
+  await expect(page.getByRole('button',{name:eventDate,exact:true}).locator('.calendar-lesson-dot')).toHaveCount(0);
+  await expect(page.getByRole('list',{name:'Instruktorzy'}).getByRole('listitem')).toHaveText(['Kasia','Marta','Bez instruktora']);
+  const box=(await day.boundingBox())!,lastDot=(await dots.last().boundingBox())!;
+  expect(lastDot.y+lastDot.height).toBeLessThan(box.y+box.height);
+});
+
 test('calendar tab cycles between daily and monthly views',async({page})=>{
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
   const calendarTab=page.getByRole('navigation',{name:'Nawigacja'}).getByRole('button',{name:'Kalendarz',exact:true});

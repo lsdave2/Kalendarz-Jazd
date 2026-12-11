@@ -1,9 +1,10 @@
-import {t,useLanguage,getLocale,weekdays} from './i18n';
+import {t,useLanguage,getLocale} from './i18n';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {rpc,write,supabase,localTest,errorMessage} from './api';
 import {today,monthRange,shiftMonth} from './dates';
 import {Icon} from './components';
 import {DailyCalendar} from './DailyCalendar';
+import {MonthDays} from './MonthDays';
 import {LessonEditor} from './LessonEditor';
 import {CreationEditor} from './CreationEditor';
 import {EventEditor} from './EventEditor';
@@ -120,9 +121,14 @@ export function App(){
         onPointerUp={e=>{
           const current=monthSwipe.current;if(!current||current.id!==e.pointerId)return;
           monthSwipe.current=null;
+          if(current.month!==page.month||busy||loading)return;
           const dx=current.x-e.clientX,dy=Math.abs(current.y-e.clientY);
-          if(current.month===page.month&&!busy&&!loading&&Math.abs(dx)>50&&dy<50){
+          if(Math.abs(dx)>50&&dy<50){
             suppressMonthClick.current=true;navigate('calendar',shiftMonth(page.month,dx>0?1:-1));
+          }else if(e.pointerType==='touch'&&!suppressMonthClick.current&&Math.abs(dx)<=10&&dy<=10){
+            // A tap immediately after a swipe can end without a browser click.
+            const date=(e.target as HTMLElement).closest<HTMLButtonElement>('.calendar-day')?.dataset.date;
+            if(date){suppressMonthClick.current=true;navigate('calendar',date);}
           }
         }}
         onPointerCancel={()=>{monthSwipe.current=null;}}
@@ -132,10 +138,8 @@ export function App(){
           <button aria-label={t("Poprzedni miesiąc")} onClick={()=>navigate('calendar',shiftMonth(page.month,-1))}><Icon name="chevron_left"/></button>
           <button aria-label={t("Dzisiaj")} onClick={()=>navigate('calendar',today())}><Icon name="today"/></button>
           <button aria-label={t("Następny miesiąc")} onClick={()=>navigate('calendar',shiftMonth(page.month,1))}><Icon name="chevron_right"/></button></div></div>
-        <div className="calendar-grid">{weekdays().map(x=><div className="calendar-day-label" key={x}>{x}</div>)}
-          {Array.from({length:weekday},(_,i)=><div className="calendar-day empty" key={'blank'+i}/>)}
-          {Array.from({length:days},(_,i)=>{const d=`${page.month}-${String(i+1).padStart(2,'0')}`,count=lessons.filter(l=>l.date===d&&l.status!=='cancelled').length+events.filter(e=>e.date===d).length;return <button key={d} aria-label={d} className={`calendar-day ${d===today()?'today':''} ${d<today()?'past':''} ${count?'has-lessons':''}`} onClick={()=>navigate('calendar',d)}>{i+1}{count>0&&<span className="lesson-count-badge">{count}</span>}</button>;})}
-        </div>
+        <MonthDays month={page.month} days={days} weekday={weekday} lessons={lessons} instructors={instructor?.refs.instructors??refs.instructors}
+          onOpenDay={date=>navigate('calendar',date)}/>
       </div>)}
       {safeTab==='clients'&&<Accounts refs={refs} run={run} busy={busy||loading}/>}
       {safeTab==='finances'&&<Finances refs={refs} run={run} busy={busy||loading} revision={revision}/>}
