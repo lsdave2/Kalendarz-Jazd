@@ -15,6 +15,7 @@
     "db:backup": "node scripts/database.mjs backup",
     "db:restore": "node scripts/database.mjs restore",
     "db:admin": "node scripts/database.mjs admin",
+    "db:instructors": "node scripts/provision-instructors.mjs",
     "db:status": "node scripts/status.mjs",
     "backup:verify": "node scripts/verify-snapshot.mjs",
     "backup:provision": "node scripts/provision-backup.mjs",

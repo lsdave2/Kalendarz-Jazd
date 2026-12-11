@@ -3,6 +3,7 @@ export type Account = {client_id:string;balance:number;revision:number};
 export type Client = Reference & {account:Account;has_credit_deduction?:boolean};
 export type Setting = {key:string;value:any;revision:number};
 export type References = {clients:Client[];horses:Reference[];instructors:Reference[];settings:Setting[];last_lesson_start_minute?:number|null};
+export type LessonReferences = Omit<References,'clients'> & {clients:Pick<Client,'id'|'name'|'archived'|'has_credit_deduction'>[]};
 export type Booking = {id:string;client_id:string|null;horse_id:string|null;instructor_id:string|null;
   billing_mode:'package'|'cash';units:number;cash_amount:number;attendance:'unknown'|'attended'|'no_show'|'cancelled';
   removed:boolean;review_status:'pending'|'charged'|'waived'|'needs_review';revision:number;
@@ -15,6 +16,10 @@ export type ReviewItem = Omit<Booking,'client_id'> & {client_id:string;lesson_id
   lesson_status:string;lesson_kind:Lesson['kind'];title:string;balance:number;posted_net:number;proposed_net:number};
 export type CalendarEvent={id:string;date:string;start_minute:number;end_minute:number;description:string;revision:number;created_at?:string};
 export type LessonColumnAssignment={id:string;revision:number;calendar_column:number};
+export type ProposedBooking = Pick<Booking,'id'|'client_id'|'client_name'|'horse_id'|'instructor_id'> & {cash_amount?:number};
+export type ProposedLesson = Pick<Lesson,'id'|'date'|'start_minute'|'duration_minutes'|'title'|'kind'|'instructor_id'|'status'|'notes'>
+  & {bookings:ProposedBooking[]};
+export type LessonProposal = {id:string;revision:number;before:ProposedLesson|null;after:ProposedLesson;submitters:string[];stale:boolean};
 export type Finance = {id:string;kind:'income'|'expense';title:string;amount:number;date:string;notes:string;archived:boolean;revision:number};
 export type HistoryRow = {id:string;created_at:string;actor_name:string;reason?:string;action?:string;delta?:number;
   balance_after?:number;client_name?:string;table_name?:string;before_row?:unknown;after_row?:unknown;operation_id:string;[key:string]:unknown};

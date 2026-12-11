@@ -9,7 +9,8 @@ export const migration=(await Promise.all(['001_foundation.sql','002_validation.
   readFile(new URL('../database/'+name,import.meta.url),'utf8')))).join('\n')+'\n'+await readFile(new URL('../database/013_admin_login_aliases.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../database/014_client_phone_number.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../database/015_instructor_rates.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../database/016_inline_lesson_clients.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../database/017_custom_lesson_guests.sql',import.meta.url),'utf8')+'\n'+await readFile(new URL('../database/018_last_lesson_start.sql',import.meta.url),'utf8')
   +'\n'+await readFile(new URL('../database/019_custom_lesson_instructor_colors.sql',import.meta.url),'utf8')
   +'\n'+await readFile(new URL('../database/020_lesson_tile_order.sql',import.meta.url),'utf8')
-  +'\n'+await readFile(new URL('../database/021_lesson_time_move_columns.sql',import.meta.url),'utf8');
+  +'\n'+await readFile(new URL('../database/021_lesson_time_move_columns.sql',import.meta.url),'utf8')
+  +'\n'+await readFile(new URL('../database/022_lesson_proposals.sql',import.meta.url),'utf8');
 export const bootstrap=`create role anon; create role authenticated; create schema auth;
 create table auth.users (id uuid primary key,email text);
 create function auth.uid() returns uuid language sql stable as $$

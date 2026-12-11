@@ -1,8 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const tables = ['operations','clients','horses','instructors','accounts','series',
-  'lessons','bookings','decisions','credit_entries','settings','finance_entries','events','audit_events'];
-function snapshotTables(snapshot){return tables.filter(t=>t!=='events'||(snapshot.schema_version??1)>=9||Object.hasOwn(snapshot.data??{},'events'));}
+  'lessons','bookings','decisions','credit_entries','settings','finance_entries','events','lesson_proposals','audit_events'];
+function snapshotTables(snapshot){
+  const introduced={events:9,lesson_proposals:22};
+  return tables.filter(t=>(snapshot.schema_version??1)>=(introduced[t]??1)||Object.hasOwn(snapshot.data??{},t));
+}
 export function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') {

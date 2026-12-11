@@ -32,7 +32,7 @@ test('auth membership, private tables, internal helpers, and snapshot export are
 test('unattended backup role can export but cannot read tables or perform app writes',async()=>{
   await asUser(db,null,'horsebook_backup');
   const snapshot=await rpc(db,'hb_backup_snapshot',{});
-  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,21);
+  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,22);
   await assert.rejects(client(db),/permission denied/);
   await assert.rejects(db.query('select * from horsebook.clients'),/permission denied/);
   await assert.rejects(db.query('delete from horsebook.accounts'),/permission denied/);
@@ -556,12 +556,12 @@ test('calendar events are independent, audited, revision checked, retry safe and
 });
 
 test('pre-event snapshots retain their checksum and restore into the new schema with an empty event calendar',async()=>{
-  const legacy=structuredClone(await rpc(db,'hb_export_snapshot',{}));legacy.schema_version=8;delete legacy.data.events;
+  const legacy=structuredClone(await rpc(db,'hb_export_snapshot',{}));legacy.schema_version=8;delete legacy.data.events;delete legacy.data.lesson_proposals;
   const envelope=packSnapshot(legacy);assert.deepEqual(unpackSnapshot(envelope),legacy);
   const target=await fresh();
   try {
     await target.transaction(tx=>restoreSnapshot(tx,legacy));await asUser(target,admin);
-    const restored=await rpc(target,'hb_export_snapshot',{});assert.deepEqual(restored.data.events,[]);delete restored.data.events;
+    const restored=await rpc(target,'hb_export_snapshot',{});assert.deepEqual(restored.data.events,[]);delete restored.data.events;delete restored.data.lesson_proposals;
     assert.deepEqual(restored.data,legacy.data);
   } finally {await target.close();}
 });

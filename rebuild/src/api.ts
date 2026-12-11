@@ -41,9 +41,12 @@ export async function write<T>(name:string,args:Record<string,unknown>):Promise<
 }
 export function errorMessage(error:unknown):string {
   const e=error as {code?:string;message?:string};
+  if(e.code==='HB001') return t("Brak zmian do zgłoszenia.");
+  if(e.code==='HB002') return t("Lekcja zmieniła się od zgłoszenia. Odrzuć propozycję i zgłoś zmianę ponownie.");
+  if(e.code==='40001'&&e.message?.toLowerCase().includes('proposal')) return t("Lekcja lub propozycja zmieniła się. Otwórz aktualne dane i spróbuj ponownie.");
   if(e.code==='40001') return t("Dane zmienił inny administrator. Odśwież widok i sprawdź zmianę przed ponownym zapisem.");
   if(e.code==='55000') return t("Nie można usunąć lekcji z zapisaną decyzją kredytową. Możesz ją odwołać.");
-  if(e.code==='42501') return t("Brak uprawnień administratora. Sprawdź konto i członkostwo w nowym projekcie.");
+  if(e.code==='42501') return t("To konto nie ma uprawnień do tej operacji.");
   if(e.code==='PGRST202'||e.code==='42883') return t("Nowa baza nie jest jeszcze przygotowana. Zastosuj schemat z folderu rebuild/database.");
   return e.message||t("Nie udało się potwierdzić operacji.");
 }

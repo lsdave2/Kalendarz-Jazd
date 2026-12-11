@@ -8,7 +8,7 @@ import {History} from './History';
 import {ShareSchedule} from './ShareSchedule';
 import {resolveLoginEmail} from './adminLogin';
 import type {References,Reference,Snapshot} from './types';
-export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{admin:boolean;loggedInEmail:string|null;refs:References;run:Run;busy:boolean;refresh:()=>Promise<void>;notify:(s:string)=>void}){
+export function Settings({admin,instructorName,loggedInEmail,refs,run,busy,refresh,notify}:{admin:boolean;instructorName?:string;loggedInEmail:string|null;refs:References;run:Run;busy:boolean;refresh:()=>Promise<void>;notify:(s:string)=>void}){
   const [language,setLanguage]=useLanguage();
   const [login,setLogin]=useState(false),[identifier,setIdentifier]=useState(''),[password,setPassword]=useState(''),[authBusy,setAuthBusy]=useState(false);
   const [edit,setEdit]=useState<{kind:'horses'|'instructors';record:Reference|null}|null>(null),[audit,setAudit]=useState(false);
@@ -27,10 +27,14 @@ export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{adm
     <section className="settings-section"><h4>{t('Udostępnij plan')}</h4>
       <button className="btn btn-secondary v2-wide" disabled={busy} onClick={()=>setSharing(true)}><Icon name="share"/>{t('Udostępnij plan')}</button>
     </section>
-    <section className="settings-section"><h4>{t("Konto administratora")}</h4>
-      {admin&&loggedInEmail&&<p className="v2-note" style={{overflowWrap:'anywhere'}}>{t('Zalogowano jako:')} <strong>{loggedInEmail}</strong></p>}
-      {admin?<button className="btn btn-secondary v2-wide" disabled={busy||localTest} onClick={async()=>{await supabase!.auth.signOut();await refresh();}}>{t("Wyloguj")}</button>
-        :<button className="btn btn-primary v2-wide" onClick={()=>setLogin(true)}>{t("Zaloguj jako administrator")}</button>}
+    <section className="settings-section"><h4>{admin?t("Konto administratora"):instructorName?t("Konto instruktora"):t("Konto")}</h4>
+      {(instructorName||loggedInEmail)&&<p className="v2-note" style={{overflowWrap:'anywhere'}}>{t('Zalogowano jako:')} <strong>{instructorName||loggedInEmail}</strong></p>}
+      {admin||instructorName||loggedInEmail?<button className="btn btn-secondary v2-wide" disabled={busy||localTest} onClick={async()=>{
+        const {error}=await supabase!.auth.signOut();
+        if(error){notify(errorMessage(error));return;}
+        await refresh().catch(()=>{});
+      }}>{t("Wyloguj")}</button>
+        :<button className="btn btn-primary v2-wide" onClick={()=>setLogin(true)}>{t("Zaloguj")}</button>}
     </section>
     {admin&&<>
       {(['horses','instructors'] as const).map(kind=><section className="settings-section" key={kind}><div className="v2-heading"><h4>{kind==='horses'?t("Konie"):t("Instruktorzy")}</h4><button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>setEdit({kind,record:null})}>{t("Dodaj")}</button></div>
@@ -51,9 +55,18 @@ export function Settings({admin,loggedInEmail,refs,run,busy,refresh,notify}:{adm
         <p className="v2-note">{t("Kopia obejmuje wszystkie dane aplikacji. Przechowuj ją w bezpiecznym miejscu. Przywracanie najpierw sprawdzamy w osobnej bazie.")}</p>
       </section>
     </>}
-    {!admin&&<Empty>{t("Kalendarz jest dostępny do przeglądania. Zaloguj się, aby edytować lekcje i rozliczać kredyty.")}</Empty>}
-    {login&&<Modal title={t("Logowanie administratora")} onClose={()=>setLogin(false)} busy={authBusy}>
-      <form onSubmit={async e=>{e.preventDefault();setAuthBusy(true);try{const email=await resolveLoginEmail(identifier,value=>rpc<string|null>('hb_resolve_admin_login_email',{p_identifier:value}));if(!email)throw new Error(t('Nieprawidłowy login lub hasło.'));const {error}=await supabase!.auth.signInWithPassword({email,password});if(error)throw error;setPassword('');await refresh();setLogin(false);}catch(e){notify(errorMessage(e));}finally{setAuthBusy(false);}}}><fieldset disabled={authBusy}>
+    {!admin&&!instructorName&&<Empty>{t("Kalendarz jest dostępny do przeglądania. Zaloguj się, aby wprowadzać zmiany.")}</Empty>}
+    {login&&<Modal title={t("Logowanie")} onClose={()=>setLogin(false)} busy={authBusy}>
+      <form onSubmit={async e=>{e.preventDefault();setAuthBusy(true);try{
+        const email=await resolveLoginEmail(identifier,async value=>{
+          try{return await rpc<string|null>('hb_resolve_login_email',{p_identifier:value});}
+          catch(e){if((e as {code?:string}).code!=='PGRST202')throw e;return rpc<string|null>('hb_resolve_admin_login_email',{p_identifier:value});}
+        });
+        if(!email)throw new Error(t('Nieprawidłowy login lub hasło.'));
+        const {error}=await supabase!.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        setPassword('');await refresh();setLogin(false);
+      }catch(e){notify(errorMessage(e));}finally{setAuthBusy(false);}}}><fieldset disabled={authBusy}>
         <Field label={t("Login lub email")}><input className="form-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={identifier} onChange={e=>setIdentifier(e.target.value)}/></Field>
         <Field label={t("Hasło")}><input className="form-input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></Field>
         <button className="btn btn-primary v2-wide" type="submit">{authBusy?t("Logowanie…"):t("Zaloguj")}</button>

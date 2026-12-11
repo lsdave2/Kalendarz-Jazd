@@ -178,14 +178,14 @@ function assignedInstructors(lesson:Lesson){
   const ids=lesson.kind==='custom'?lesson.bookings.filter(b=>!b.removed).map(b=>b.instructor_id):[lesson.instructor_id];
   return [...new Set(ids.filter((id):id is string=>Boolean(id)))];
 }
-function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collapsed,now,refs,admin,busy,dimmed,placement,onEdit,onMove,onTimePreview,reorder,onDragActive}:{
+function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collapsed,now,refs,admin,canEdit,busy,dimmed,placement,onEdit,onMove,onTimePreview,reorder,onDragActive}:{
   lesson:Lesson;date:string;slotHeight:number;previousEnd:number;collapsed:boolean;now:ReturnType<typeof warsawNow>;
-  refs:References;admin:boolean;busy:boolean;dimmed:boolean;placement?:TilePlacement;onEdit:(lesson:Lesson)=>void;
+  refs:References;admin:boolean;canEdit:boolean;busy:boolean;dimmed:boolean;placement?:TilePlacement;onEdit:(lesson:Lesson)=>void;
   startHour:number;endHour:number;onMove:(lesson:Lesson,startMinute:number)=>Promise<boolean>;onDragActive:(active:boolean)=>void;
   onTimePreview:(startMinute:number|null,tile:HTMLElement,grabX:number)=>void;
   reorder:LessonReorder;
 }){
-  const drag=useLessonDrag({lesson,admin,busy,slotHeight,startHour,endHour,onMove,onTimePreview,reorder,onDragActive});
+  const drag=useLessonDrag({lesson,admin:canEdit,busy,slotHeight,startHour,endHour,onMove,onTimePreview,reorder,onDragActive});
   const movingTime=drag.preview!==null,dragging=movingTime||drag.horizontalPreview!==null;
   const verticalOffset=drag.preview===null?0:(drag.preview-lesson.start_minute)/60*slotHeight;
   const translate=dragging?`${drag.horizontalPreview??0}px ${verticalOffset}px`:
@@ -205,7 +205,7 @@ function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collap
   const past=date<now.date||(date===now.date&&(lesson.start_minute+lesson.duration_minutes)*60<now.minutes*60+now.seconds);
   const title=displayName(lesson);
   const creditColor=(balance:number,archived:boolean)=>cancelled||archived||balance===0?'var(--text-muted)':balance>0?'var(--green)':'var(--red)';
-  return <div ref={drag.element} role={admin?'button':undefined} tabIndex={admin?0:undefined} aria-disabled={admin?busy||drag.saving:undefined}
+  return <div ref={drag.element} role={canEdit?'button':undefined} tabIndex={canEdit?0:undefined} aria-disabled={canEdit?busy||drag.saving:undefined}
     aria-label={t("Edytuj lekcję {0} o {1}",lesson.title||first?.client_name||title,minuteTime(lesson.start_minute))}
     data-date={date} data-lesson-id={lesson.id} data-end-minute={lesson.start_minute+lesson.duration_minutes} title={title}
     className={`lesson-tile ${cancelled||(!group&&!custom&&client?.archived)?'status-inactive':'status-neutral'} ${group||custom?'group-session':''} ${past?'past':''} ${cancelled?'cancelled':''} ${compact?'collapsed':''} ${dimmed?'instructor-filtered-out':''} ${dragging?'dragging':''} ${movingTime?'lesson-time-dragging':''} ${drag.ready?'long-press-ready':''} ${placement?'lesson-layout-preview':''}`.trim()}
@@ -217,8 +217,8 @@ function LessonTile({lesson,date,slotHeight,startHour,endHour,previousEnd,collap
       transform:dragging?'scale(1.03)':undefined,
       zIndex:dragging?1000:undefined,transition:drag.horizontalPreview!==null?'none':undefined}}
     onContextMenu={e=>{if(drag.ready||dragging||navigator.maxTouchPoints>0)e.preventDefault();}}
-    onClick={e=>{if(e.detail>0&&drag.consumeClick()){e.preventDefault();return;}if(admin&&!busy&&!drag.saving)onEdit(lesson);}}
-    onKeyDown={e=>{if(admin&&!busy&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(lesson);}}}>
+    onClick={e=>{if(e.detail>0&&drag.consumeClick()){e.preventDefault();return;}if(canEdit&&!busy&&!drag.saving)onEdit(lesson);}}
+    onKeyDown={e=>{if(canEdit&&!busy&&!drag.saving&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(lesson);}}}>
     <div className="tile-title">{color&&<span className="tile-group-dot" style={{background:color}}/>}
       <span className="tile-title-text">{compact?title.trim().charAt(0).toUpperCase():title}</span></div>
     <div className="tile-meta">{group||custom?<div className="tile-participants">{participants.map(b=>{
@@ -258,10 +258,10 @@ function EventTile({event,slotHeight,startHour,endHour,previousEnd,admin,busy,pl
   </div>;
 }
 
-export function DailyCalendar({date,lessons,events,settings,refs,admin,busy,reviewRevision,onEdit,onMove,onReorder,onEditEvent,onMoveEvent,onMonth,onNavigate,onReview}:{
-  date:string;lessons:Lesson[];settings:Setting[];refs:References;admin:boolean;busy:boolean;onEdit:(lesson:Lesson)=>void;
+export function DailyCalendar({date,lessons,events,settings,refs,admin,canEditLessons,busy,reviewRevision,onEdit,onMove,onReorder,onEditEvent,onMoveEvent,onMonth,onNavigate,onReview,proposalButton}:{
+  date:string;lessons:Lesson[];settings:Setting[];refs:References;admin:boolean;canEditLessons:boolean;busy:boolean;onEdit:(lesson:Lesson)=>void;
   events:CalendarEvent[];onEditEvent:(event:CalendarEvent)=>void;onMoveEvent:(event:CalendarEvent,startMinute:number)=>Promise<boolean>;
-  reviewRevision:number;onMonth:()=>void;onNavigate:(date:string)=>void;onReview:()=>void;
+  reviewRevision:number;onMonth:()=>void;onNavigate:(date:string)=>void;onReview:()=>void;proposalButton:React.ReactNode;
   onMove:(lesson:Lesson,startMinute:number,assignments?:LessonColumnAssignment[])=>Promise<boolean>;onReorder:ReorderLesson;
 }){
   const [viewport,setViewport]=useState(()=>document.documentElement.clientHeight||window.innerHeight);
@@ -351,12 +351,12 @@ export function DailyCalendar({date,lessons,events,settings,refs,admin,busy,revi
       <button className="back-btn" aria-label={t("Widok miesiąca")} onClick={onMonth}><Icon name="arrow_back"/></button>
       <div className="day-header-text"><h2>{parts.date}</h2><span className="day-subtitle">{parts.weekday}</span></div>
     </div>
-      {admin&&<button type="button" className={`credit-review-icon ${reviewPending?'has-pending':''} ${reviewError?'review-unavailable':''}`.trim()}
+      <div className="day-review-actions">{admin&&<button type="button" className={`credit-review-icon ${reviewPending?'has-pending':''} ${reviewError?'review-unavailable':''}`.trim()}
         aria-label={t("Przejrzyj kredyty")} aria-description={reviewDescription} title={reviewDescription}
         aria-busy={reviewCount===null&&!reviewError} disabled={busy} onClick={onReview}>
         <Icon name={reviewError?'sync_problem':reviewCount===null?'hourglass_empty':reviewPending?'checklist':'fact_check'}/>
         {reviewPending&&<span className="credit-review-count" aria-hidden="true">{reviewCount>99?'99+':reviewCount}</span>}
-      </button>}
+      </button>}{proposalButton}</div>
     </div>
     <div ref={schedule} className="day-schedule" id="day-schedule" style={{minHeight:(endHour-startHour)*slotHeight}}>
       {Array.from({length:endHour-startHour},(_,i)=>{
@@ -379,7 +379,7 @@ export function DailyCalendar({date,lessons,events,settings,refs,admin,busy,revi
               admin={admin} busy={busy} placement={placement} onEdit={onEditEvent} onMove={onMoveEvent} onDragActive={onDragActive}/>;
             const targets=admin&&lesson.status!=='cancelled'?reorderTargets(lesson,c,cluster.columns,cluster.scheduled):[];
             return <LessonTile key={lesson.id} lesson={lesson} date={date} slotHeight={slotHeight} startHour={startHour} endHour={endHour} previousEnd={previousEnd}
-              collapsed={col.collapsed} now={now} refs={refs} admin={admin} busy={busy} placement={placement}
+              collapsed={col.collapsed} now={now} refs={refs} admin={admin} canEdit={canEditLessons} busy={busy} placement={placement}
               onTimePreview={(minute,tile,grabX)=>{
                 if(minute===null){clearLayoutPreview(lesson);return;}
                 const count=cluster.columns.filter(col=>!col.collapsed).length;

@@ -1,6 +1,6 @@
 import {t,getLocale} from './i18n';
 import {useEffect,useId,useRef,useState} from 'react';
-import type {Booking,Lesson,References} from './types';
+import type {Booking,Lesson,LessonReferences} from './types';
 import {Field,Icon,Modal,type Run} from './components';
 import {minuteTime} from './dates';
 import {TimePicker} from './TimePicker';
@@ -8,7 +8,7 @@ type DraftBooking=Booking&{rowId:string};
 type DraftLesson=Omit<Lesson,'bookings'>&{bookings:DraftBooking[]};
 const clientKey=(name:string)=>name.trim().toLocaleLowerCase('pl');
 function newBooking(clientId=''):DraftBooking{const id=crypto.randomUUID();return {id,rowId:id,client_id:clientId,horse_id:null,instructor_id:null,billing_mode:'cash',units:1,cash_amount:140,attendance:'unknown',removed:false,review_status:'pending',revision:1};}
-function ClientInput({id,label,className,clients,name,duplicate,onSelect}:{id?:string;label:string;className:string;clients:References['clients'];name:string;duplicate:boolean;onSelect:(id:string,name:string)=>void}){
+function ClientInput({id,label,className,clients,name,duplicate,onSelect}:{id?:string;label:string;className:string;clients:LessonReferences['clients'];name:string;duplicate:boolean;onSelect:(id:string,name:string)=>void}){
   const listId=useId(),input=useRef<HTMLInputElement>(null);
   useEffect(()=>{input.current?.setCustomValidity(duplicate?t("Ten klient jest już uczestnikiem lekcji."):name&&!name.trim()?t("Wpisz imię klienta..."):'');},[name,duplicate]);
   return <><input ref={input} id={id} type="text" className={className} required maxLength={200} aria-label={label}
@@ -21,7 +21,7 @@ function Switch({label,checked,disabled=false,onChange,title}:{label:string;chec
   return <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} title={title}
     className={`toggle ${checked?'active':''}`.trim()} onClick={onChange}/>;
 }
-export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:{date:string;lesson:Lesson|null;refs:References;run:Run;busy:boolean;onClose:()=>void;embedded?:boolean}){
+export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false,proposing=false}:{date:string;lesson:Lesson|null;refs:LessonReferences;run:Run;busy:boolean;onClose:()=>void;embedded?:boolean;proposing?:boolean}){
   const hours=refs.settings.find(s=>s.key==='schedule_hours')?.value??{start:8,end:21};
   const startMinute=hours.start*60,endMinute=hours.end*60;
   const defaultStart=Math.max(startMinute,Math.min(refs.last_lesson_start_minute??600,endMinute-15));
@@ -32,7 +32,7 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
   const description=useRef<HTMLTextAreaElement>(null);
   useEffect(()=>{const input=description.current;if(input){input.style.height='auto';input.style.height=input.scrollHeight+'px';}},[draft.kind,draft.notes,moving]);
   const active=draft.bookings.filter(b=>!b.removed),individual=draft.kind==='individual',custom=draft.kind==='custom';
-  const canDelete=lesson&&lesson.bookings.every(b=>b.review_status==='pending'&&!b.last_decision_id);
+  const canDelete=!proposing&&lesson&&lesson.bookings.every(b=>b.review_status==='pending'&&!b.last_decision_id);
   const currentInRange=draft.start_minute>=startMinute&&draft.start_minute<endMinute;
   const startTimes=[...new Set([...Array.from({length:(endMinute-startMinute)/15},(_,i)=>startMinute+i*15),
     ...(currentInRange?[draft.start_minute]:[])])].sort((a,b)=>a-b);
@@ -70,7 +70,7 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
   async function submit(e:React.FormEvent){
     e.preventDefault();
     const payload={...draft,instructor_id:custom?null:draft.instructor_id,bookings:active.map(b=>({id:b.id,client_id:custom?null:b.client_id||null,...(custom||!b.client_id?{client_name:(b.client_name??refs.clients.find(c=>c.id===b.client_id)?.name)?.trim()}:{}),horse_id:b.horse_id,instructor_id:custom?b.instructor_id:null,
-      billing_mode:custom?'cash':b.billing_mode,units:1,cash_amount:b.cash_amount,attendance:b.attendance}))};
+      ...(proposing?(custom?{cash_amount:b.cash_amount}:{}):{billing_mode:custom?'cash':b.billing_mode,units:1,cash_amount:b.cash_amount,attendance:b.attendance})}))};
     const ok=repeat&&!moving?await run('hb_duplicate_lesson',{p_lesson:payload,p_expected_revision:lesson?.revision??null,p_weeks:Number(weeks)})
       :await run('hb_save_lesson',{p_expected_revision:lesson?.revision??null,p_lesson:payload});
     if(ok)onClose();
@@ -86,7 +86,7 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
       <Field label={t("Data")}><input className="form-input" type="date" required value={draft.date} onChange={e=>change('date',e.target.value)}/></Field>
       <Field label={t("Czas rozpoczęcia")}>{startSelect()}</Field>
       <div className="btn-group modal-actions"><button type="button" className="btn btn-secondary btn-sm" onClick={()=>setMoving(false)}>{t("Wróć")}</button>
-        <button type="submit" className="btn btn-primary btn-sm"><Icon name="calendar_month"/>{busy?t("Zapisywanie…"):t("Przenieś")}</button></div>
+        <button type="submit" className="btn btn-primary btn-sm"><Icon name="calendar_month"/>{busy?t("Zapisywanie…"):proposing?t("Zaproponuj zmianę"):t("Przenieś")}</button></div>
     </fieldset></form>
   </Modal>;
   const created=lesson?.created_at?new Date(lesson.created_at):null;
@@ -108,11 +108,11 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
         <Field label={t("Imię klienta")}>{clientSelect(active[0],t("Imię klienta"))}</Field>
         <Field label={t("Instruktor")}>{instructorSelect(draft.instructor_id,id=>change('instructor_id',id))}</Field>
         <Field label={t("Koń")}>{horseSelect(active[0])}</Field>
-        {repeatControl}
-        <div className="toggle-row"><span>{t("Tryb karnetu")}</span><Switch label={t("Tryb karnetu")} checked={active[0].billing_mode==='package'}
-          onChange={()=>booking(active[0].id,'billing_mode',active[0].billing_mode==='package'?'cash':'package')}/></div>
+        {!proposing&&repeatControl}
+        {!proposing&&<div className="toggle-row"><span>{t("Tryb karnetu")}</span><Switch label={t("Tryb karnetu")} checked={active[0].billing_mode==='package'}
+          onChange={()=>booking(active[0].id,'billing_mode',active[0].billing_mode==='package'?'cash':'package')}/></div>}
       </>:<>
-        {repeatControl}
+        {!proposing&&repeatControl}
         {custom&&<Field label={t("Opis")}><textarea ref={description} className="form-input lesson-description" rows={1} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></Field>}
         <div className="form-group"><label>{t("Klienci w grupie")}</label><div className="group-participants">{active.map(b=><div className="participant-row" key={b.rowId}>
           <div className={`participant-row-top ${custom?'custom-participant-top':''}`.trim()}>{clientSelect(b,t('Klient'))}
@@ -120,7 +120,7 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
           </div><div className="participant-row-bottom">
             {custom&&instructorSelect(b.instructor_id,id=>booking(b.id,'instructor_id',id),t("Instruktor uczestnika"),true)}
             {horseSelect(b)}<button type="button" className="btn btn-secondary btn-sm participant-remove-btn" aria-label={t("Usuń uczestnika")} disabled={active.length===1} onClick={()=>booking(b.id,'removed',true)}><Icon name="close"/></button>
-            {!custom&&<div className="participant-package-control"><span className="participant-package-label">{t("Karnet")}</span><Switch label={t("Tryb karnetu")} checked={b.billing_mode==='package'}
+            {!proposing&&!custom&&<div className="participant-package-control"><span className="participant-package-label">{t("Karnet")}</span><Switch label={t("Tryb karnetu")} checked={b.billing_mode==='package'}
               onChange={()=>booking(b.id,'billing_mode',b.billing_mode==='package'?'cash':'package')}/></div>}
           </div></div>)}</div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setDraft(d=>({...d,bookings:[...d.bookings,newBooking()]}))}><Icon name="add"/>{t("Dodaj uczestnika")}</button>
@@ -133,7 +133,7 @@ export function LessonEditor({date,lesson,refs,run,busy,onClose,embedded=false}:
           if(await run('hb_cancel_lesson',{p_lesson_id:lesson.id,p_expected_revision:lesson.revision,p_cancelled:lesson.status!=='cancelled'}))onClose();
         }}><Icon name={lesson.status==='cancelled'?'restore':'cancel'}/>{lesson.status==='cancelled'?t("Przywróć"):t("Odwołaj")}</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={()=>setMoving(true)}><Icon name="calendar_month"/>{t("Przenieś")}</button></>}
-        <button className="btn btn-primary btn-sm" type="submit" style={{marginLeft:'auto'}}><Icon name="check"/>{busy?t("Zapisywanie…"):repeat&&lesson?t("Zapisz i powiel"):lesson?t("Aktualizuj"):t("Utwórz")}</button>
+        <button className="btn btn-primary btn-sm" type="submit" style={{marginLeft:'auto'}}><Icon name="check"/>{busy?t("Zapisywanie…"):proposing?t("Zaproponuj zmianę"):repeat&&lesson?t("Zapisz i powiel"):lesson?t("Aktualizuj"):t("Utwórz")}</button>
       </div>
     </fieldset></form>;
   return embedded?form:<Modal key="editor" title={lesson?t("Edytuj lekcję"):t("Nowa jazda")} className="lesson-editor" onClose={onClose} busy={busy}>{form}</Modal>;
