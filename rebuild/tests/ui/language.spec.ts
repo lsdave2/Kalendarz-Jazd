@@ -8,6 +8,7 @@ test('language switches immediately, keeps an unsaved form and persists after re
   await page.goto('/#settings');
   await expect(page.getByLabel('Język',{exact:true})).toHaveValue('pl');
   await expect(page.getByLabel('Od',{exact:true})).toBeVisible();
+  await expect(page.getByText('Udostępnij plan',{exact:true})).toHaveCount(0);
   await page.getByLabel('Od',{exact:true}).fill('7');
   await page.getByLabel('Język',{exact:true}).selectOption('en');
   await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
@@ -48,8 +49,10 @@ test('viewers can change language without signing in',async({page})=>{
   });
   await page.goto('/#settings');
   await expect(page.getByRole('button',{name:'Zaloguj',exact:true})).toBeVisible();
+  await expect(page.getByText('Udostępnij plan',{exact:true})).toHaveCount(0);
   await page.getByLabel('Język',{exact:true}).selectOption('en');
   await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeVisible();
+  await expect(page.getByText('Share a schedule',{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Clients',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Log in',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Sign in',exact:true})).toBeVisible();

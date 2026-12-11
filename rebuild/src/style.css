@@ -98,7 +98,6 @@ details summary { cursor:pointer; margin:10px 0; color:var(--text-secondary); fo
 .participant-cost .form-input { width:56px; padding:8px 4px; text-align:center; }
 .participant-cost span { color:var(--text-secondary); font-weight:500; }
 .settings-section h4 { margin:0 0 12px; }
-.share-schedule-preview { resize:vertical; min-height:180px; line-height:1.6; white-space:pre-wrap; }
 @media (max-width:380px) { .package-actions { gap:0; }.v2-row .btn { padding:10px 6px; font-size:.8rem; } }
 /* Finance controls use the original v1 layout and shared report styles. */
 .finance-sections { display:flex; flex-direction:column; gap:10px; }
