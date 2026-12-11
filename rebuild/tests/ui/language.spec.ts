@@ -47,15 +47,15 @@ test('viewers can change language without signing in',async({page})=>{
     else await route.continue();
   });
   await page.goto('/#settings');
-  await expect(page.getByRole('button',{name:'Zaloguj jako administrator'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Zaloguj',exact:true})).toBeVisible();
   await page.getByLabel('Język',{exact:true}).selectOption('en');
-  await expect(page.getByRole('button',{name:'Login as Admin'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Clients',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Login as Admin'}).click();
-  await expect(page.getByRole('dialog',{name:'Administrator login'})).toBeVisible();
+  await page.getByRole('button',{name:'Log in',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Sign in',exact:true})).toBeVisible();
   await expect(page.getByLabel('Login name or email',{exact:true})).toHaveAttribute('type','text');
-  await page.getByLabel('Login name or email',{exact:true}).fill('ania');
-  await expect(page.getByLabel('Login name or email',{exact:true})).toHaveValue('ania');
+  await page.getByLabel('Login name or email',{exact:true}).fill('example-user');
+  await expect(page.getByLabel('Login name or email',{exact:true})).toHaveValue('example-user');
   await expect(page.getByLabel('Password',{exact:true})).toBeVisible();
 });
 
