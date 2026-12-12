@@ -1,6 +1,6 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
-import {authLink,supabase} from './api';
+import {authEmailEnabled,authLink,supabase} from './api';
 import {Field,Icon} from './components';
 import {t,useLanguage} from './i18n';
 
@@ -24,7 +24,6 @@ export function LanguageSelect(){
 }
 
 export function StaffPage({children}:{children:ReactNode}){
-  useLanguage();
   return <>
     <header className="app-header"><h1><Icon name="calendar_month"/><span>Stajnia Rotmistrz</span></h1></header>
     <main className="page v2-staff-page">
@@ -35,6 +34,7 @@ export function StaffPage({children}:{children:ReactNode}){
 }
 
 export function StaffSession({children}:{children:(session:Session)=>ReactNode}){
+  useLanguage();
   const [session,setSession]=useState<Session|null|undefined>();
   const [setupUser,setSetupUser]=useState(passwordSetupUser);
   const [linkFailed,setLinkFailed]=useState(false);
@@ -77,17 +77,17 @@ export function StaffSession({children}:{children:(session:Session)=>ReactNode})
     <p role="alert">{t('Link wygasł lub jest nieprawidłowy.')}</p>
     <button className="btn btn-primary v2-wide" onClick={()=>setLinkFailed(false)}>{t('Wróć do aplikacji')}</button>
   </StaffPage>;
-  if(!session)return <StaffPage><CredentialsForm initialReset={linkFailed}/></StaffPage>;
+  if(!session)return <StaffPage><CredentialsForm invalidLink={linkFailed}/></StaffPage>;
   if(setupUser===session.user.id)return <StaffPage><PasswordForm email={session.user.email} onComplete={()=>requirePassword('')}/></StaffPage>;
   return children(session);
 }
 
 type AuthMessage=Parameters<typeof t>[0];
 
-function CredentialsForm({initialReset}:{initialReset:boolean}){
-  const [reset,setReset]=useState(initialReset);
+function CredentialsForm({invalidLink}:{invalidLink:boolean}){
+  const [reset,setReset]=useState(invalidLink&&authEmailEnabled);
   const [email,setEmail]=useState(''),[password,setPassword]=useState('');
-  const [error,setError]=useState<AuthMessage|null>(initialReset?'Link wygasł lub jest nieprawidłowy.':null);
+  const [error,setError]=useState<AuthMessage|null>(invalidLink?'Link wygasł lub jest nieprawidłowy.':null);
   const [sent,setSent]=useState(false),[busy,setBusy]=useState(false);
   function switchMode(next:boolean){
     setReset(next);setPassword('');setError(null);setSent(false);
@@ -122,7 +122,7 @@ function CredentialsForm({initialReset}:{initialReset:boolean}){
           <button className="btn btn-primary v2-wide" type="submit">{t(reset?'Wyślij link do zmiany hasła':busy?'Logowanie…':'Zaloguj')}</button>
         </>}
         {sent&&<p role="status">{t('Jeśli istnieje konto z tym adresem, otrzymasz e-mail z linkiem do zmiany hasła.')}</p>}
-        <button className="btn btn-secondary v2-wide" type="button" onClick={()=>switchMode(!reset)}>{t(reset?'Wróć do logowania':'Nie pamiętasz hasła?')}</button>
+        {authEmailEnabled&&<button className="btn btn-secondary v2-wide" type="button" onClick={()=>switchMode(!reset)}>{t(reset?'Wróć do logowania':'Nie pamiętasz hasła?')}</button>}
       </fieldset>
     </form>
   </>;

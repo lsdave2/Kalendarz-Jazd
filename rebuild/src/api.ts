@@ -1,6 +1,7 @@
 import {t} from './i18n';
 import {createClient} from '@supabase/supabase-js';
 export const localTest=import.meta.env.DEV && import.meta.env.VITE_LOCAL_TEST_MODE==='true';
+export const authEmailEnabled=import.meta.env.VITE_AUTH_EMAIL_ENABLED==='true';
 const url=import.meta.env.VITE_SUPABASE_URL;
 const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if(!localTest && (!url || !key || new URL(url).hostname!=='kdnhvunmtfqfkhcxtlqp.supabase.co')) {

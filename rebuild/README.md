@@ -5,8 +5,8 @@ A React/TypeScript/Vite app backed by the v2 Supabase PostgreSQL project and dep
 ## Current setup
 
 - Supabase project `kdnhvunmtfqfkhcxtlqp`. Migration `023_staff_auth.sql` requires staff membership to open the calendar.
-- Staff sign in with their existing Supabase Auth email address and password.
-  The sign-in screen also offers password recovery.
+- Staff sign in with their Supabase Auth email address and password.
+  The sign-in screen can offer password recovery once Auth email is configured.
 - Imported 91 clients, 13 horses, and 5 instructors from the current old database.
   All 91 balances start at zero; no lessons, series, finances, or credit history
   were imported. Import operations are recorded in the new audit history.
@@ -44,11 +44,12 @@ browser; actual write permissions are checked in PostgreSQL for every request.
 
 1. In Supabase Auth, disable public sign-ups and anonymous sign-ins. Keep the email provider enabled.
 2. Set the Auth Site URL to `https://lsdave2.github.io/Kalendarz-Jazd/` and allow that exact redirect URL. Add a loopback URL only where you test the real email flow. Keep the standard confirmation URL in the invitation and recovery email templates so the links reach the app's password form.
-3. Configure custom SMTP with a verified sender. Test invitation and recovery emails with a designated staff test inbox after deploying the app.
-4. Deploy the frontend, then run `npm run db:apply` to restrict the calendar API and remove the old login lookup. Existing admin email addresses, passwords, user IDs and role assignments are preserved by the migration. Verify that a signed-out request cannot read the calendar and that existing staff can sign in.
-5. To retire the old placeholder Auth accounts, run `npm run db:retire-placeholder-instructors -- --check` and then `npm run db:retire-placeholder-instructors` with the Auth Admin key in the ignored environment. The command matches the two placeholder addresses and their provisioning metadata and rejects admin accounts. Instructor records used for lessons and the proposal and audit history are retained.
+3. Deploy the frontend, then run `npm run db:apply` to restrict the calendar API and remove the old login lookup. Existing admin email addresses, passwords, user IDs and role assignments are preserved by the migration. Verify that a signed-out request cannot read the calendar and that existing staff can sign in.
+4. To retire the old placeholder Auth accounts, run `npm run db:retire-placeholder-instructors -- --check` and then `npm run db:retire-placeholder-instructors` with the Auth Admin key in the ignored environment. The command matches the two placeholder addresses and their provisioning metadata and rejects admin accounts. Instructor records used for lessons and the proposal and audit history are retained.
 
-To add a staff member, use **Authentication → Users → Send invitation** in the Supabase dashboard with their real email address. Then attach their app role using `npm run db:instructor` with `INSTRUCTOR_EMAIL` and `INSTRUCTOR_DISPLAY_NAME`, or `npm run db:admin` with `ADMIN_EMAIL` and optional `ADMIN_DISPLAY_NAME`. An Auth account can open the calendar only after a staff role is assigned. The invitation link lets the recipient choose a password.
+To add a staff member manually, use **Authentication → Users → Add user → Create new user** in the Supabase dashboard. Enter the staff member's real email and an initial password. Use **Auto Confirm User** after verifying the email with the staff member. Then attach their app role using `npm run db:instructor` with `INSTRUCTOR_EMAIL` and `INSTRUCTOR_DISPLAY_NAME`, or `npm run db:admin` with `ADMIN_EMAIL` and optional `ADMIN_DISPLAY_NAME`. An Auth account can open the calendar after a staff role is assigned.
+
+To enable email later, configure custom SMTP with a verified sender. Then use **Send invitation** when creating accounts so recipients can choose their own passwords. Set `VITE_AUTH_EMAIL_ENABLED` to `true` in the deployment workflow's build environment and redeploy to show **Forgot password?**. Verify invitation and password reset emails with a designated staff test inbox.
 
 ## Lesson proposals
 
