@@ -35,7 +35,6 @@ button:disabled { cursor:default; opacity:.55; }
 .credit-review-icon:hover { background:var(--bg-card-hover); }
 .credit-review-icon:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .day-review-actions { display:flex; align-items:center; gap:6px; }
-.proposal-review-icon { color:var(--red); border-color:var(--red); background:var(--red-soft); }
 .proposal-review-icon.has-pending { color:var(--red); border-color:var(--red); background:var(--red-soft); }
 .proposal-review-icon .credit-review-count { background:var(--red); }
 .lesson-proposal { overflow-wrap:anywhere; }
