@@ -13,6 +13,7 @@ import {ProposalButton,ProposalPanel} from './ProposalPanel';
 import {ProposalEditor} from './ProposalEditor';
 import {Accounts} from './Accounts';
 import {Settings} from './Settings';
+import {StaffPage,StaffSession} from './StaffAuth';
 import {Finances} from './Finances';
 import {emptyReferences,type References,type LessonReferences,type Lesson,type CalendarEvent,type Setting} from './types';
 type Page={tab:'calendar'|'clients'|'finances'|'settings';date:string|null;month:string};
@@ -22,15 +23,19 @@ function locationPage():Page{
   return {tab:['clients','finances','settings'].includes(tab)?tab as Page['tab']:'calendar',date:null,month:/^\d{4}-\d{2}$/.test(value)?value:today().slice(0,7)};
 }
 export function App(){
+  if(localTest)return <Scheduler loggedInEmail={null}/>;
+  return <StaffSession>{session=><Scheduler key={session.user.id} loggedInEmail={session.user.email??null}/>}</StaffSession>;
+}
+function Scheduler({loggedInEmail}:{loggedInEmail:string|null}){
   useLanguage();
   const [page,setPage]=useState(locationPage),[admin,setAdmin]=useState(false),[refs,setRefs]=useState<References>(emptyReferences),[lessons,setLessons]=useState<Lesson[]>([]),[settings,setSettings]=useState<Setting[]>([]);
   const [loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
   const [hasLoaded,setHasLoaded]=useState(false);
-  const [loggedInEmail,setLoggedInEmail]=useState<string|null>(null);
+  const [access,setAccess]=useState<'checking'|'allowed'|'denied'>('checking'),[signingOut,setSigningOut]=useState(false);
   const [instructor,setInstructor]=useState<{name:string;refs:LessonReferences}|null>(null);
   const [proposalCount,setProposalCount]=useState<number|null>(null),[proposals,setProposals]=useState(false);
   const [events,setEvents]=useState<CalendarEvent[]>([]),[eventEditor,setEventEditor]=useState<CalendarEvent>();
-  const [editor,setEditor]=useState<Lesson|null|undefined>(),[review,setReview]=useState(false),[authTick,setAuthTick]=useState(0);
+  const [editor,setEditor]=useState<Lesson|null|undefined>(),[review,setReview]=useState(false);
   const generation=useRef(0),writeLock=useRef(false),activePage=useRef(page),timeColumnsAvailable=useRef(false);activePage.current=page;
   const monthSwipe=useRef<{id:number;x:number;y:number;month:string}|null>(null),suppressMonthClick=useRef(false);
   const navigate=(tab:Page['tab'],value?:string)=>{location.hash=tab+(value?'/'+value:'');};
@@ -39,7 +44,9 @@ export function App(){
     const current=++generation.current;setLoading(true);setLoadError('');
     try {
       const health=await rpc<{admin:boolean;schema_version:number;lesson_time_columns?:boolean;instructor_name?:string|null;proposal_count?:number|null}>('hb_health');
+      if(current!==generation.current)return;
       if(health.schema_version!==1)throw new Error(t("Wersja bazy nie odpowiada aplikacji."));
+      if(!health.admin&&!health.instructor_name)throw Object.assign(new Error('Staff access required'),{code:'42501'});
       const range=monthRange(activePage.current.month);
       const [calendar,references,instructorRefs]=await Promise.all([rpc<{lessons:Lesson[];events?:CalendarEvent[];settings:Setting[]}>('hb_calendar',{p_from:range.from,p_to:range.to}),
         health.admin?rpc<References>('hb_references'):Promise.resolve(emptyReferences),
@@ -48,26 +55,27 @@ export function App(){
         timeColumnsAvailable.current=health.lesson_time_columns===true;
         setAdmin(health.admin);setInstructor(!health.admin&&health.instructor_name?{name:health.instructor_name,refs:instructorRefs}:null);
         setProposalCount(health.proposal_count??null);setRefs(references);setLessons(calendar.lessons);setEvents(calendar.events??[]);
-        setSettings(calendar.settings);setRevision(x=>x+1);setHasLoaded(true);
+        setSettings(calendar.settings);setRevision(x=>x+1);setHasLoaded(true);setAccess('allowed');
       }
-    } catch(e){if(current===generation.current){setLoadError(errorMessage(e));setRefs(emptyReferences);setLessons([]);setEvents([]);setAdmin(false);setInstructor(null);setProposalCount(null);}throw e;}
+    } catch(e){
+      if(current===generation.current){
+        const denied=(e as {code?:string}).code==='42501';
+        setLoadError(denied?'':errorMessage(e));setRefs(emptyReferences);setLessons([]);setEvents([]);setSettings([]);
+        setAdmin(false);setInstructor(null);setProposalCount(null);setAccess(denied?'denied':'checking');
+        setEditor(undefined);setEventEditor(undefined);setReview(false);setProposals(false);setHasLoaded(false);
+      }
+      throw e;
+    }
     finally{if(current===generation.current)setLoading(false);}
   },[]);
-  useEffect(()=>{void refresh().catch(()=>{});},[page.month,authTick,refresh]);
+  useEffect(()=>{void refresh().catch(()=>{});},[page.month,refresh]);
   const savedNotice=notice==='Zapisano w bazie.'||notice==='Zgłoszono zmianę do przeglądu.'?notice:null;
   useEffect(()=>{if(!savedNotice)return;const timer=window.setTimeout(()=>setNotice(''),3500);return()=>window.clearTimeout(timer);},[savedNotice]);
   useEffect(()=>{
-    const subscription=supabase?.auth.onAuthStateChange((event,session)=>{
-      if(event==='SIGNED_OUT'){
-        generation.current++;setAdmin(false);setInstructor(null);setProposalCount(null);setRefs(emptyReferences);
-        setReview(false);setProposals(false);setEditor(undefined);setEventEditor(undefined);
-      }
-      setLoggedInEmail(session?.user.email??null);setAuthTick(x=>x+1);
-    }).data.subscription;
     const reload=()=>{if(!writeLock.current&&document.visibilityState==='visible')void refresh().catch(()=>{});};
     window.addEventListener('focus',reload);window.addEventListener('online',reload);
     const timer=window.setInterval(reload,30000);
-    return()=>{subscription?.unsubscribe();window.removeEventListener('focus',reload);window.removeEventListener('online',reload);window.clearInterval(timer);};
+    return()=>{generation.current++;window.removeEventListener('focus',reload);window.removeEventListener('online',reload);window.clearInterval(timer);};
   },[refresh]);
   async function run(name:string,args:Record<string,unknown>){
     if(writeLock.current)return false;writeLock.current=true;setBusy(true);setNotice('');
@@ -79,6 +87,20 @@ export function App(){
     }
     catch(e){setNotice(errorMessage(e));return false;}finally{writeLock.current=false;setBusy(false);}
   }
+  async function signOut(){
+    if(!supabase)return;
+    setSigningOut(true);setNotice('');
+    try{const {error}=await supabase.auth.signOut({scope:'local'});if(error)throw error;}
+    catch{setNotice(t('Nie udało się wylogować. Spróbuj ponownie.'));}
+    finally{setSigningOut(false);}
+  }
+  if(access!=='allowed')return <StaffPage>
+    {access==='denied'?<p role="alert">{t('To konto nie ma dostępu do kalendarza. Skontaktuj się z administratorem.')}</p>:
+      loadError?<><p role="alert" className="v2-error">{loadError}</p><button className="btn btn-primary v2-wide" disabled={loading} onClick={()=>void refresh().catch(()=>{})}>{t('Spróbuj ponownie')}</button></>:
+        <p role="status">{t('Wczytywanie danych…')}</p>}
+    {notice&&<p role="alert">{notice}</p>}
+    {!localTest&&<button className="btn btn-secondary v2-wide" disabled={signingOut} onClick={()=>void signOut()}>{t('Wyloguj')}</button>}
+  </StaffPage>;
   const selectedDate=page.date;
   const dayLessons=lessons.filter(l=>l.date===selectedDate);
   const safeTab=!admin&&['clients','finances'].includes(page.tab)?'settings':page.tab;
@@ -143,7 +165,7 @@ export function App(){
       </div>)}
       {safeTab==='clients'&&<Accounts refs={refs} run={run} busy={busy||loading}/>}
       {safeTab==='finances'&&<Finances refs={refs} run={run} busy={busy||loading} revision={revision}/>}
-      {safeTab==='settings'&&<Settings admin={admin} instructorName={instructor?.name} loggedInEmail={loggedInEmail} refs={refs} run={run} busy={busy||loading} refresh={refresh} notify={setNotice}/>}
+      {safeTab==='settings'&&<Settings admin={admin} instructorName={instructor?.name} loggedInEmail={loggedInEmail} refs={refs} run={run} busy={busy||loading||signingOut} signOut={signOut} notify={setNotice}/>}
     </main>
     <nav className="bottom-nav" aria-label={t("Nawigacja")}>{[{tab:'calendar',label:t("Kalendarz"),icon:'calendar_month'},...(admin?[{tab:'clients',label:t("Klienci"),icon:'groups'},{tab:'finances',label:t("Finanse"),icon:'payments'}]:[]),{tab:'settings',label:t("Ustawienia"),icon:'settings'}].map(x=><button key={x.tab} className={`nav-item ${safeTab===x.tab?'active':''}`} onClick={()=>navigate(x.tab as Page['tab'],x.tab==='calendar'?(safeTab==='calendar'&&selectedDate?page.month:today()):undefined)}><Icon name={x.icon}/>{x.label}</button>)}</nav>
     {editor===null&&admin&&<CreationEditor date={selectedDate??today()} refs={refs} run={run} busy={busy} onClose={()=>setEditor(undefined)}/>}

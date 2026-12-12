@@ -6,6 +6,10 @@ button:disabled { cursor:default; opacity:.55; }
 .v2-row { display:flex; gap:10px; margin:12px 0; align-items:flex-start; }
 .v2-row > * { flex:1; min-width:0; }
 .v2-stack { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+.v2-staff-page { width:100%; max-width:440px; margin-inline:auto; }
+.v2-staff-page h2 { font-size:1.15rem; }
+.v2-staff-page form fieldset { display:grid; gap:12px; }
+.v2-staff-page .v2-error { overflow-wrap:anywhere; }
 .v2-wide { width:100%; margin-top:12px; }
 .v2-field { display:flex; flex-direction:column; gap:7px; margin-top:12px; font-size:.85rem; color:var(--text-secondary); }
 .v2-note { color:var(--text-secondary); font-size:.8rem; line-height:1.6; margin:10px 0; }

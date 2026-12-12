@@ -1,19 +1,12 @@
 # HorseBook rebuild
 
-A separate React/TypeScript/Vite app using the new Supabase PostgreSQL project.
-The existing application's entry point and deployed website still use the old app.
+A React/TypeScript/Vite app backed by the v2 Supabase PostgreSQL project and deployed to GitHub Pages.
 
 ## Current setup
 
-- New project: `kdnhvunmtfqfkhcxtlqp`. Database migrations 001–015 are applied.
-- Short-name login is restored: `ania` resolves to `aniafrankiewicz960@gmail.com`.
-  `dawid` resolves to `dawid.fre@gmail.com` and uses that account's existing password.
-  Its login details are saved locally in the ignored `private/ania-login.txt`.
-  Email login also works. Aliases are case-insensitive and ignore surrounding spaces.
-  For another existing Auth user, set `ADMIN_EMAIL`, `ADMIN_LOGIN_NAME`, and
-  `ADMIN_DISPLAY_NAME` in the private environment file and run `npm run db:admin`.
-- `dawid.fre@gmail.com` has explicit admin membership. Use its Supabase Auth
-  password under **Ustawienia → Zaloguj jako administrator**.
+- Supabase project `kdnhvunmtfqfkhcxtlqp`. Migration `023_staff_auth.sql` requires staff membership to open the calendar.
+- Staff sign in with their existing Supabase Auth email address and password.
+  The sign-in screen also offers password recovery.
 - Imported 91 clients, 13 horses, and 5 instructors from the current old database.
   All 91 balances start at zero; no lessons, series, finances, or credit history
   were imported. Import operations are recorded in the new audit history.
@@ -22,7 +15,7 @@ The existing application's entry point and deployed website still use the old ap
   This is ready for workflow review; some smaller legacy conveniences such as
   reusable group presets have not been rebuilt.
 
-Language switching is available to viewers and admins under **Settings → Language**
+Language switching is available on the sign-in screen and under **Settings → Language**
 (**Ustawienia → Język**). Polish and English apply immediately without reloading
 or clearing open forms. The choice is saved on this device and shared across tabs.
 When no rebuild preference exists, the v1 language preference is reused; otherwise
@@ -46,6 +39,25 @@ fixture database and never write to the live application tables.
 passwords must never have a `VITE_` prefix or be committed. Scripts refuse to
 connect to the legacy project. The Supabase publishable key is intended for the
 browser; actual write permissions are checked in PostgreSQL for every request.
+
+## Staff access and email
+
+1. In Supabase Auth, disable public sign-ups and anonymous sign-ins. Keep the email provider enabled.
+2. Set the Auth Site URL to `https://lsdave2.github.io/Kalendarz-Jazd/` and allow that exact redirect URL. Add a loopback URL only where you test the real email flow. Keep the standard confirmation URL in the invitation and recovery email templates so the links reach the app's password form.
+3. Configure custom SMTP with a verified sender. Test invitation and recovery emails with a designated staff test inbox after deploying the app.
+4. Deploy the frontend, then run `npm run db:apply` to restrict the calendar API and remove the old login lookup. Existing admin email addresses, passwords, user IDs and role assignments are preserved by the migration. Verify that a signed-out request cannot read the calendar and that existing staff can sign in.
+5. To retire the old placeholder Auth accounts, run `npm run db:retire-placeholder-instructors -- --check` and then `npm run db:retire-placeholder-instructors` with the Auth Admin key in the ignored environment. The command matches the two placeholder addresses and their provisioning metadata and rejects admin accounts. Instructor records used for lessons and the proposal and audit history are retained.
+
+To add a staff member, use **Authentication → Users → Send invitation** in the Supabase dashboard with their real email address. Then attach their app role using `npm run db:instructor` with `INSTRUCTOR_EMAIL` and `INSTRUCTOR_DISPLAY_NAME`, or `npm run db:admin` with `ADMIN_EMAIL` and optional `ADMIN_DISPLAY_NAME`. An Auth account can open the calendar only after a staff role is assigned. The invitation link lets the recipient choose a password.
+
+## Lesson proposals
+
+Instructors can submit new lessons, edits, moves and cancellation changes.
+The red **Zmiany do przeglądu** icon opens the pending queue for both roles.
+Edits to the same lesson build on the pending draft and share a single entry
+with the contributing instructors listed. An administrator can accept or reject
+each entry. A lesson changed by an admin while a proposal was pending requires
+a fresh proposal. Pending proposals are included in application backups.
 
 ## How saves and credits work
 

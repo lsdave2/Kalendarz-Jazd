@@ -6,7 +6,7 @@ import {packSnapshot,restoreSnapshot} from '../scripts/snapshot.mjs';
 
 const db=await fresh(),kasia=randomUUID(),hania=randomUUID();
 await db.query("insert into auth.users values ($1,'kasia@example.invalid'),($2,'hania@example.invalid')",[kasia,hania]);
-await db.query("insert into horsebook.instructor_members values ($1,'kasia','Kasia'),($2,'hania','Hania')",[kasia,hania]);
+await db.query("insert into horsebook.instructor_members values ($1,'Kasia'),($2,'Hania')",[kasia,hania]);
 after(()=>db.close());
 
 const queue=()=>rpc(db,'hb_lesson_proposals',{});
@@ -112,8 +112,6 @@ test('stale proposals cannot overwrite admin changes, and rejection leaves the l
   await assert.rejects(queue(),{code:'42501'});
   await assert.rejects(submit({id:actual.id,start_minute:660},actual.revision),{code:'42501'});
   await asUser(db,null,'anon');
-  assert.equal(await rpc(db,'hb_resolve_login_email',{p_identifier:'  KASIA '}),'kasia@example.invalid');
-  assert.equal(await rpc(db,'hb_resolve_login_email',{p_identifier:'hania'}),'hania@example.invalid');
   assert.equal((await rpc(db,'hb_health',{})).proposal_count,null);
   await assert.rejects(queue(),{code:'42501'});
 });

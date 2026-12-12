@@ -34,16 +34,25 @@ try {
       catch(e) {await db.query('rollback');throw e;}
       await db.query("notify pgrst, 'reload schema'");
       console.log('Clean schema installed on the new project. Legacy database was not modified.');
-    } else if(command==='admin') {
-      if(!cfg.ADMIN_EMAIL) throw new Error('Create an Auth user in the NEW project, then set ADMIN_EMAIL in the private environment file.');
-      const users=await db.query('select id from auth.users where lower(email)=lower($1)',[cfg.ADMIN_EMAIL]);
-      if(users.rowCount!==1) throw new Error('Exactly one matching Auth user is required.');
-      await db.query('insert into horsebook.admin_members(user_id,display_name) values($1,$2) on conflict(user_id) do update set display_name=excluded.display_name',[users.rows[0].id,cfg.ADMIN_DISPLAY_NAME||cfg.ADMIN_EMAIL]);
-      if(cfg.ADMIN_LOGIN_NAME) {
-        const alias=cfg.ADMIN_LOGIN_NAME.trim().toLowerCase();
-        await db.query('insert into horsebook.admin_login_aliases(login_name,user_id) values($1,$2) on conflict(user_id) do update set login_name=excluded.login_name',[alias,users.rows[0].id]);
-      }
-      console.log('Explicit admin membership configured for the selected new-project Auth user.');
+    } else if(command==='admin'||command==='instructor') {
+      const prefix=command.toUpperCase(),email=cfg[prefix+'_EMAIL']?.trim();
+      const displayName=cfg[prefix+'_DISPLAY_NAME']?.trim()||(command==='admin'?email:null);
+      if(!email||!displayName||email.toLowerCase().endsWith('.invalid')) throw new Error('Invite a user with a real email address, then set '+prefix+'_EMAIL and '+prefix+'_DISPLAY_NAME.');
+      const membership=command==='admin'?'admin_members':'instructor_members';
+      const otherMembership=command==='admin'?'instructor_members':'admin_members';
+      await db.query('begin');
+      try{
+        // Serialize staff role grants, including simultaneous attempts to grant both roles.
+        await db.query('lock table horsebook.admin_members, horsebook.instructor_members in share row exclusive mode');
+        const result=await db.query(`
+          insert into horsebook.${membership}(user_id,display_name)
+          select id,$2 from auth.users u where lower(email)=lower($1)
+            and not exists(select 1 from horsebook.${otherMembership} where user_id=u.id)
+          on conflict(user_id) do update set display_name=excluded.display_name`,[email,displayName]);
+        if(result.rowCount!==1)throw new Error('No matching Auth account is available for this role. Check the email and existing staff membership.');
+        await db.query('commit');
+      }catch(error){await db.query('rollback');throw error;}
+      console.log('Staff membership configured for the selected Auth user.');
     } else if(command==='import') {
       const manifest=JSON.parse(await readFile(new URL('../private/reference-import.json',import.meta.url),'utf8'));
       if(manifest.format!=='horsebook.reference-import' || manifest.version!==1 || !['clients','horses','instructors'].every(t=>Array.isArray(manifest.data?.[t]))) throw new Error('Invalid reference import manifest');
@@ -70,7 +79,7 @@ try {
       const file=new URL(`../private/backups/horsebook-${new Date().toISOString().replace(/[:.]/g,'-')}.json`,import.meta.url);
       await writeFile(file,JSON.stringify(envelope,null,2),{flag:'wx'});
       console.log('Consistent application snapshot saved under rebuild/private/backups; checksum and table counts included.');
-    } else throw new Error('Choose apply, admin, import, backup, or restore');
+    } else throw new Error('Choose apply, admin, instructor, import, backup, or restore');
   }
 } catch(error) {console.error(safeError(error));process.exitCode=1;}
 finally {await db?.end();}

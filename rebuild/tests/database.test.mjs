@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { fresh,asUser,owner,rpc,client,lesson,save,review,admin,otherAdmin,outsider } from './harness.mjs';
+import { fresh,asUser,owner,rpc,client,lesson,save,review,admin,otherAdmin,outsider,instructorUser } from './harness.mjs';
 import { packSnapshot,unpackSnapshot,restoreSnapshot } from '../scripts/snapshot.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {bootstrap,migration} from './harness.mjs';
@@ -19,20 +19,30 @@ test('auth membership, private tables, internal helpers, and snapshot export are
   await assert.rejects(db.query('select * from horsebook.clients'),/permission denied/);
   await assert.rejects(db.query('select horsebook.snapshot()'),/permission denied/);
   await assert.rejects(rpc(db,'hb_export_snapshot',{}),/Admin access required/);
+  const range={p_from:'2020-03-01',p_to:'2020-03-31'};
+  await assert.rejects(rpc(db,'hb_calendar',range),{code:'42501',message:'Staff access required'});
+  await assert.rejects(db.query("select horsebook.calendar_for_staff('2020-03-01','2020-03-31')"),{code:'42501'});
   await asUser(db,null,'anon');
   assert.equal((await rpc(db,'hb_health',{})).admin,false);
   await assert.rejects(client(db),/permission denied/);
   await assert.rejects(rpc(db,'hb_review_count',{p_through:'2020-03-31'}),/permission denied/);
   await assert.rejects(rpc(db,'hb_delete_lesson',{p_operation_id:randomUUID(),p_lesson_id:randomUUID(),p_expected_revision:1}),/permission denied/);
   await assert.rejects(rpc(db,'hb_move_lesson_time',{p_operation_id:randomUUID(),p_lesson_id:randomUUID(),p_expected_revision:1,p_start_minute:615}),/permission denied/);
-  await rpc(db,'hb_calendar',{p_from:'2020-03-01',p_to:'2020-03-31'});
+  await assert.rejects(rpc(db,'hb_calendar',range),{code:'42501'});
+  for(const name of ['hb_resolve_login_email','hb_resolve_admin_login_email']){
+    await assert.rejects(db.query(`select public.${name}('former-alias')`),{code:'42883'});
+  }
+  await asUser(db,instructorUser);
+  assert.equal((await rpc(db,'hb_health',{})).instructor_name,'Instructor');
+  await rpc(db,'hb_calendar',range);
+  await assert.rejects(rpc(db,'hb_references',{}),/Admin access required/);
   await asUser(db,admin);
 });
 
 test('unattended backup role can export but cannot read tables or perform app writes',async()=>{
   await asUser(db,null,'horsebook_backup');
   const snapshot=await rpc(db,'hb_backup_snapshot',{});
-  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,22);
+  assert.equal(snapshot.format,'horsebook.snapshot');assert.equal(snapshot.schema_version,23);
   await assert.rejects(client(db),/permission denied/);
   await assert.rejects(db.query('select * from horsebook.clients'),/permission denied/);
   await assert.rejects(db.query('delete from horsebook.accounts'),/permission denied/);
@@ -55,7 +65,7 @@ test('sideways reorder is atomic and revision checked, leaves bookings intact, a
   const after=await rpc(db,'hb_export_snapshot',{});
   for(const key of ['bookings','decisions','credit_entries','accounts'])assert.deepEqual(after.data[key],before.data[key]);
   assert.equal(after.data.audit_events.filter(row=>row.operation_id===args.p_operation_id&&row.table_name==='lessons').length,2);
-  await asUser(db,null,'anon');
+  await asUser(db,instructorUser);
   const calendar=await rpc(db,'hb_calendar',{p_from:date,p_to:date});
   assert.deepEqual(calendar.lessons.map(l=>[l.start_minute,l.duration_minutes,l.calendar_column]),[[600,60,1],[615,60,0]]);
   await asUser(db,admin);
@@ -152,8 +162,8 @@ test('unreviewed deletion is atomic, revision checked, retry safe, and retains f
   await assert.rejects(rpc(db,'hb_delete_lesson',{...args,p_operation_id:randomUUID()}),/no longer exists/);
   await assert.rejects(save(db,draft,edited.revision),/no longer exists/);
   assert.equal(await rpc(db,'hb_review_count',{p_through:'2020-03-31'}),count-2);
-  for(const role of ['authenticated','anon']){
-    await asUser(db,role==='anon'?null:admin,role);
+  for(const user of [admin,instructorUser]){
+    await asUser(db,user);
     const calendar=await rpc(db,'hb_calendar',{p_from:'2020-03-01',p_to:'2020-03-31'});
     assert.ok(!calendar.lessons.some(l=>l.id===edited.id));
   }
@@ -492,9 +502,9 @@ test('weekly recurring generation is deterministic, retry-safe, and crosses DST 
   assert.deepEqual(remaining.map(x=>x.id),[result.lessons[0].id,result.lessons[2].id]);
 });
 
-test('anonymous calendar does not expose finance, package balances, review facts, or private notes',async()=>{
+test('instructor calendar does not expose finance, package balances, review facts, or private notes',async()=>{
   const c=await client(db),draft=lesson(c.id,{notes:'Private note'}),l=await save(db,draft);
-  await asUser(db,null,'anon');
+  await asUser(db,instructorUser);
   const result=(await rpc(db,'hb_calendar',{p_from:'2020-03-01',p_to:'2020-03-31'})).lessons.find(x=>x.id===l.id);
   assert.equal(result.notes,undefined);assert.equal(result.bookings[0].cash_amount,undefined);
   assert.equal(result.bookings[0].review_status,undefined);
@@ -538,7 +548,7 @@ test('calendar events are independent, audited, revision checked, retry safe and
   for(const changes of [{description:'  '},{end_minute:600},{start_minute:1440},{end_minute:1441}])
     await assert.rejects(rpc(db,'hb_save_event',{...create,p_operation_id:randomUUID(),p_expected_revision:moved.revision,p_event:{...draft,...changes}}),/constraint/);
   assert.deepEqual((await rpc(db,'hb_export_snapshot',{})).data,valid.data);
-  await asUser(db,null,'anon');
+  await asUser(db,instructorUser);
   const calendar=await rpc(db,'hb_calendar',{p_from:'2020-03-01',p_to:'2020-03-31'});
   assert.deepEqual(calendar.events.find(x=>x.id===moved.id),moved);assert.ok(!calendar.lessons.some(x=>x.id===moved.id));
   await asUser(db,admin);

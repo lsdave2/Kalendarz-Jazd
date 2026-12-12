@@ -6,7 +6,13 @@ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 if(!localTest && (!url || !key || new URL(url).hostname!=='kdnhvunmtfqfkhcxtlqp.supabase.co')) {
   throw new Error('Configure the NEW project in rebuild/.env.local before running the rebuild.');
 }
-export const supabase=localTest?null:createClient(url,key,{auth:{storageKey:'horsebook-v2-auth'}});
+// Read the email-link type before Supabase validates the tokens and clears the fragment.
+const callbackUrl=new URL(location.href);
+const callbackFragment=new URLSearchParams(callbackUrl.hash.slice(1));
+const callbackType=callbackFragment.get('type');
+export const authLink=['error','error_code','error_description'].some(key=>callbackUrl.searchParams.has(key)||callbackFragment.has(key))
+  ?'failed':(callbackType==='invite'||callbackType==='recovery')&&callbackFragment.has('access_token')?'setup':null;
+export const supabase=localTest?null:createClient(url,key,{auth:{storageKey:'horsebook-v2-auth',flowType:'implicit'}});
 export async function rpc<T>(name:string,args:Record<string,unknown>={}):Promise<T> {
   const controller=new AbortController();
   const timer=window.setTimeout(()=>controller.abort(),15000);

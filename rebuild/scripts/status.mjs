@@ -21,6 +21,14 @@ try {
   if(!response.ok)throw new Error('Public health RPC unavailable: HTTP '+response.status);
   const health=await response.json();if(health.admin)throw new Error('Anonymous health unexpectedly reports admin access');
   console.log('Anonymous HTTP health RPC verified.');
+  if(rows[0].schema_version>=23){
+    const calendar=await fetch(cfg.VITE_SUPABASE_URL+'/rest/v1/rpc/hb_calendar',{
+      method:'POST',headers:{apikey:cfg.VITE_SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_from:'2000-01-01',p_to:'2000-01-01'})});
+    const denial=await calendar.json();
+    if(calendar.ok||denial.code!=='42501')throw new Error('Calendar API unavailable or anonymous access still enabled');
+    console.log('Anonymous calendar requests denied.');
+  }
   const move=await fetch(cfg.VITE_SUPABASE_URL+'/rest/v1/rpc/hb_move_lesson_time',{
     method:'POST',headers:{apikey:cfg.VITE_SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
     body:JSON.stringify({p_operation_id:'00000000-0000-4000-8000-000000000000',p_lesson_id:'00000000-0000-4000-8000-000000000000',p_expected_revision:0,p_start_minute:0})});

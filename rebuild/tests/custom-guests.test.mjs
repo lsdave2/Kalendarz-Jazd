@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {fresh,asUser,rpc,admin,owner,client,lesson,save} from './harness.mjs';
+import {fresh,asUser,rpc,admin,instructorUser,owner,client,lesson,save} from './harness.mjs';
 import {packSnapshot,unpackSnapshot,restoreSnapshot} from '../scripts/snapshot.mjs';
 
 test('custom guests retain names and prices through edits, copying and backups without client accounts',async()=>{
@@ -24,15 +24,15 @@ test('custom guests retain names and prices through edits, copying and backups w
     assert.equal(saved.bookings.find(b=>b.id===visitor.id).guest_name,'Renamed visitor');
     const calendar=await rpc(db,'hb_calendar',{p_from:draft.date,p_to:draft.date});
     assert.ok(calendar.lessons[0].bookings.some(b=>b.client_name==='Renamed visitor'&&b.cash_amount===190));
-    await asUser(db,null,'anon');
-    const [publicLesson]=(await rpc(db,'hb_calendar',{p_from:draft.date,p_to:draft.date})).lessons;
-    const publicVisitor=publicLesson.bookings.find(b=>b.id===visitor.id);
-    assert.equal(publicVisitor.instructor_id,instructor.id);
-    assert.equal(publicVisitor.instructor_name,instructor.name);
-    assert.equal(publicVisitor.instructor_color,instructor.color);
-    assert.equal(publicLesson.bookings.find(b=>b.client_name===known.name).instructor_color,null);
-    assert.ok(!Object.hasOwn(publicVisitor,'cash_amount'));
-    assert.ok(!Object.hasOwn(publicLesson,'notes'));
+    await asUser(db,instructorUser);
+    const [staffLesson]=(await rpc(db,'hb_calendar',{p_from:draft.date,p_to:draft.date})).lessons;
+    const staffVisitor=staffLesson.bookings.find(b=>b.id===visitor.id);
+    assert.equal(staffVisitor.instructor_id,instructor.id);
+    assert.equal(staffVisitor.instructor_name,instructor.name);
+    assert.equal(staffVisitor.instructor_color,instructor.color);
+    assert.equal(staffLesson.bookings.find(b=>b.client_name===known.name).instructor_color,null);
+    assert.ok(!Object.hasOwn(staffVisitor,'cash_amount'));
+    assert.ok(!Object.hasOwn(staffLesson,'notes'));
     await asUser(db,admin);
     const batch=await rpc(db,'hb_duplicate_lesson',{p_operation_id:randomUUID(),p_expected_revision:saved.revision,p_lesson:saved,p_weeks:2});
     assert.equal(batch.lessons.length,2);
@@ -70,8 +70,8 @@ test('saving an old linked custom participant creates a guest booking while pres
     assert.equal((await rpc(db,'hb_references',{})).clients.length,1);
     const bad=lesson(null,{kind:'custom',bookings:[{...saved.bookings[0],client_name:'Unrelated guest'}]});
     await assert.rejects(save(db,bad),/Booking belongs to another lesson/);
-    const publicCalendar=await rpc(db,'hb_calendar',{p_from:saved.date,p_to:saved.date});
-    assert.equal(publicCalendar.lessons[0].bookings.filter(b=>!b.removed)[0].client_name,known.name);
+    const calendar=await rpc(db,'hb_calendar',{p_from:saved.date,p_to:saved.date});
+    assert.equal(calendar.lessons[0].bookings.filter(b=>!b.removed)[0].client_name,known.name);
     assert.deepEqual(await rpc(db,'hb_integrity',{}),[]);
   }finally{await db.close();}
 });

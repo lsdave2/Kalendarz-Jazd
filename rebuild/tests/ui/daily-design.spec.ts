@@ -220,13 +220,13 @@ test('live time line advances and the back arrow opens the month',async({page})=
   await expect(page.locator('.app-header')).toBeVisible();
 });
 
-for(const admin of [true,false])test(`previously closed dates use the regular calendar for ${admin?'admins':'signed-out visitors'}`,async({page})=>{
+for(const admin of [true,false])test(`previously closed dates use the regular calendar for ${admin?'admins':'instructors'}`,async({page})=>{
   const state=fixture();
   const settings=[{key:'closed_dates',value:[date],revision:1}];
   await page.route('**/test-api/rpc',async route=>{
     const {name}=route.request().postDataJSON();
-    const result=name==='hb_health'?{admin,schema_version:1}:name==='hb_calendar'?{lessons:state.lessons,settings}:
-      name==='hb_references'?{...state.refs,settings}:0;
+    const result=name==='hb_health'?{admin,schema_version:1,instructor_name:admin?null:'Instructor'}:name==='hb_calendar'?{lessons:state.lessons,settings}:
+      name==='hb_references'||name==='hb_instructor_references'?{...state.refs,settings}:0;
     await route.fulfill({json:{result}});
   });
   await page.goto('/#calendar/'+date.slice(0,7));
@@ -438,7 +438,7 @@ test('instructor tags switch focus and toggle all colors without moving lessons 
   expect(await positions()).toEqual(before);expect(writes).toEqual([]);
 });
 
-test('signed-out viewers see instructor tags and tile colors for custom lessons',async({page})=>{
+test('instructors see instructor tags and tile colors for custom lessons',async({page})=>{
   const state=fixture(),custom=state.lessons.find(l=>l.kind==='custom')!;
   const mixed={...custom,instructor_id:null,instructor_name:null,instructor_color:null,bookings:[
     {id:'a',client_name:'First guest',removed:false,instructor_id:'ania',instructor_name:'Ania',instructor_color:'#34d399'},
@@ -452,7 +452,8 @@ test('signed-out viewers see instructor tags and tile colors for custom lessons'
   const calls:string[]=[];
   await page.route('**/test-api/rpc',async route=>{
     const {name}=route.request().postDataJSON();calls.push(name);
-    const result=name==='hb_health'?{admin:false,schema_version:1}:{lessons:[individual,mixed,single,unassigned],events:[],settings:[]};
+    const result=name==='hb_health'?{admin:false,schema_version:1,instructor_name:'Instructor'}:
+      name==='hb_instructor_references'?{clients:[],horses:[],instructors:[],settings:[]}:{lessons:[individual,mixed,single,unassigned],events:[],settings:[]};
     await route.fulfill({json:{result}});
   });
   await page.goto('/#calendar/'+date);

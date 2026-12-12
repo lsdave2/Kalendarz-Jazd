@@ -6,5 +6,8 @@ export default defineConfig({
   webServer:[
     {command:'node scripts/test-server.mjs',url:'http://127.0.0.1:4319/health',reuseExistingServer:false,timeout:30000},
     {command:'npm run dev -- --port 5175 --strictPort',url:'http://127.0.0.1:5175',env:{VITE_LOCAL_TEST_MODE:'true'},reuseExistingServer:false,timeout:30000},
+    {command:'npm run dev -- --port 5177 --strictPort',url:'http://127.0.0.1:5177',env:{
+      VITE_LOCAL_TEST_MODE:'false',VITE_SUPABASE_URL:'https://kdnhvunmtfqfkhcxtlqp.supabase.co',VITE_SUPABASE_PUBLISHABLE_KEY:'test-key',
+    },reuseExistingServer:false,timeout:30000},
   ],
 });

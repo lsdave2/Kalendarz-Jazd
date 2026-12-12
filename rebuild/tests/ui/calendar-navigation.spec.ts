@@ -17,7 +17,8 @@ test('month tiles show one dot per scheduled lesson and a matching instructor le
   ];
   await page.route('**/test-api/rpc',route=>{
     const {name}=route.request().postDataJSON();
-    return route.fulfill({json:{result:name==='hb_health'?{admin:false,schema_version:1}:{lessons,events:[{date:eventDate}],settings:[]}}});
+    return route.fulfill({json:{result:name==='hb_health'?{admin:false,schema_version:1,instructor_name:'Instructor'}:
+      name==='hb_instructor_references'?{clients:[],horses:[],instructors:[],settings:[]}:{lessons,events:[{date:eventDate}],settings:[]}}});
   });
   await page.goto('/#calendar/2026-12');
 
@@ -67,7 +68,8 @@ for(const touch of [false,true])test.describe(touch?'touch month swipes':'mouse 
     await page.route('**/test-api/rpc',async route=>{
       const {name,args}=route.request().postDataJSON();
       if(name==='hb_calendar')ranges.push(args);
-      await route.fulfill({json:{result:name==='hb_health'?{admin:false,schema_version:1}:{lessons:[],events:[],settings:[]}}});
+      await route.fulfill({json:{result:name==='hb_health'?{admin:false,schema_version:1,instructor_name:'Instructor'}:
+        name==='hb_instructor_references'?{clients:[],horses:[],instructors:[],settings:[]}:{lessons:[],events:[],settings:[]}}});
     });
     await page.goto('/#calendar/2026-12');
     const calendar=page.locator('.monthly-calendar');

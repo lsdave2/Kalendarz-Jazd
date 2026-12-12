@@ -10,7 +10,7 @@ export async function config() {
   // Accept a connection string pasted alone in the private file, too.
   if(!parsed.DATABASE_URL && /^postgres(?:ql)?:\/\//.test(source.trim())) parsed.DATABASE_URL=source.trim();
   return { ...parsed, ...Object.fromEntries(Object.entries(process.env).filter(([k])=>[
-    'DATABASE_URL','RESTORE_DATABASE_URL','ADMIN_EMAIL','ADMIN_DISPLAY_NAME','ADMIN_LOGIN_NAME','EXPECTED_PROJECT_REF','SUPABASE_AUTH_ADMIN_KEY'].includes(k))) };
+    'DATABASE_URL','RESTORE_DATABASE_URL','ADMIN_EMAIL','ADMIN_DISPLAY_NAME','INSTRUCTOR_EMAIL','INSTRUCTOR_DISPLAY_NAME','EXPECTED_PROJECT_REF','SUPABASE_AUTH_ADMIN_KEY'].includes(k))) };
 }
 export function safeError(error) {
   return String(error.message??error).replace(/postgres(?:ql)?:\/\/[^\s"']+/g,'[redacted database URL]')

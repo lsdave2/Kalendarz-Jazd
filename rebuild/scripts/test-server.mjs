@@ -15,7 +15,7 @@ await save(db,draft);
 const kasia=randomUUID();
 await owner(db);
 await db.query("insert into auth.users(id,email) values ($1,'kasia@example.invalid')",[kasia]);
-await db.query("insert into horsebook.instructor_members values ($1,'kasia','Kasia')",[kasia]);
+await db.query("insert into horsebook.instructor_members values ($1,'Kasia')",[kasia]);
 const allowed=new Set(['hb_health','hb_calendar','hb_references','hb_review_queue','hb_review_count','hb_review_credits','hb_save_lesson','hb_delete_lesson','hb_move_lesson_time','hb_reorder_lesson_tiles',
   'hb_cancel_lesson','hb_create_series','hb_duplicate_lesson','hb_stop_series','hb_save_reference','hb_adjust_credits','hb_history',
   'hb_save_setting','hb_finances','hb_save_finance','hb_integrity','hb_export_snapshot','hb_save_event','hb_move_event_time','hb_delete_event',

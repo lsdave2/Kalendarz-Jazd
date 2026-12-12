@@ -7,7 +7,9 @@ export async function isolatedPostgres(migration) {
   const suffix=randomUUID().replaceAll('-','').slice(0,12), schema=`horsebook_test_${suffix}`,prefix=`hb_test_${suffix}_`;
   const db=await connect(cfg.DATABASE_URL);
   function transform(sql) {
-    return sql.replaceAll('schema horsebook',`schema ${schema}`)
+    return sql.replace('create schema horsebook;','create schema horsebook; create table horsebook.auth_users(id uuid primary key,email text);')
+      .replaceAll('auth.users','horsebook.auth_users').replaceAll('horsebook.hb_',`horsebook.${prefix}`)
+      .replaceAll('schema horsebook',`schema ${schema}`)
       .replaceAll('horsebook.',`${schema}.`).replaceAll(`'${schema}.snapshot'`,"'horsebook.snapshot'")
       .replaceAll('public.hb_',`public.${prefix}`)
       .replaceAll("'hb_health'",`'${prefix}health'`).replaceAll("'hb_calendar'",`'${prefix}calendar'`)

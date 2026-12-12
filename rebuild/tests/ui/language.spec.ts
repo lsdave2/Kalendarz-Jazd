@@ -42,26 +42,6 @@ test('v1 language preference is reused and malformed preferences fall back safel
   await expect(fresh.getByLabel('Język',{exact:true})).toHaveValue('pl');
 });
 
-test('viewers can change language without signing in',async({page})=>{
-  await page.route('**/test-api/rpc',async route=>{
-    if(route.request().postDataJSON().name==='hb_health')await route.fulfill({json:{result:{admin:false,schema_version:1}}});
-    else await route.continue();
-  });
-  await page.goto('/#settings');
-  await expect(page.getByRole('button',{name:'Zaloguj',exact:true})).toBeVisible();
-  await expect(page.getByText('Udostępnij plan',{exact:true})).toHaveCount(0);
-  await page.getByLabel('Język',{exact:true}).selectOption('en');
-  await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeVisible();
-  await expect(page.getByText('Share a schedule',{exact:true})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Clients',exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Log in',exact:true}).click();
-  await expect(page.getByRole('dialog',{name:'Sign in',exact:true})).toBeVisible();
-  await expect(page.getByLabel('Login name or email',{exact:true})).toHaveAttribute('type','text');
-  await page.getByLabel('Login name or email',{exact:true}).fill('example-user');
-  await expect(page.getByLabel('Login name or email',{exact:true})).toHaveValue('example-user');
-  await expect(page.getByLabel('Password',{exact:true})).toBeVisible();
-});
-
 test('language changes in another tab preserve an open lesson draft',async({page,context})=>{
   await page.goto(`/#calendar/${today}`);
   await expect(page.getByRole('button',{name:'Dodaj lekcję'})).toBeEnabled();
