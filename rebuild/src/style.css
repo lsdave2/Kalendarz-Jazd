@@ -10,6 +10,17 @@ button:disabled { cursor:default; opacity:.55; }
 .v2-staff-page h2 { font-size:1.15rem; }
 .v2-staff-page form fieldset { display:grid; gap:12px; }
 .v2-staff-page .v2-error { overflow-wrap:anywhere; }
+.v2-password-input { position:relative; }
+.v2-password-input .form-input { padding-inline-end:48px; }
+.v2-password-input input::-ms-reveal { display:none; }
+.v2-password-input button {
+  position:absolute; inset-block:0; inset-inline-end:0; width:44px;
+  display:grid; place-items:center; padding:0; background:transparent;
+  border:0; border-radius:var(--radius-sm); color:var(--text-secondary);
+}
+.v2-password-input button:hover { color:var(--text-primary); }
+.v2-password-input button:focus-visible { outline:2px solid var(--accent); outline-offset:-3px; }
+.v2-password-input .material-symbols-rounded { font-size:20px; }
 .v2-wide { width:100%; margin-top:12px; }
 .v2-field { display:flex; flex-direction:column; gap:7px; margin-top:12px; font-size:.85rem; color:var(--text-secondary); }
 .v2-note { color:var(--text-secondary); font-size:.8rem; line-height:1.6; margin:10px 0; }

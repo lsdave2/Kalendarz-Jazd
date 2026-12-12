@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useState,type ComponentProps,type FormEvent,type ReactNode} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {authEmailEnabled,authLink,supabase} from './api';
 import {Field,Icon} from './components';
@@ -84,6 +84,17 @@ export function StaffSession({children}:{children:(session:Session)=>ReactNode})
 
 type AuthMessage=Parameters<typeof t>[0];
 
+function PasswordInput(props:Pick<ComponentProps<'input'>,'id'|'autoComplete'|'minLength'|'value'|'onChange'>){
+  const [visible,setVisible]=useState(false);
+  const label=t(visible?'Ukryj hasło':'Pokaż hasło');
+  return <div className="v2-password-input">
+    <input {...props} className="form-input" type={visible?'text':'password'} autoCapitalize="none" spellCheck={false} required/>
+    <button type="button" aria-label={label} aria-controls={props.id} title={label} onClick={()=>setVisible(value=>!value)}>
+      <Icon name={visible?'visibility_off':'visibility'}/>
+    </button>
+  </div>;
+}
+
 function CredentialsForm({invalidLink}:{invalidLink:boolean}){
   const [reset,setReset]=useState(invalidLink&&authEmailEnabled);
   const [email,setEmail]=useState(''),[password,setPassword]=useState('');
@@ -117,7 +128,7 @@ function CredentialsForm({invalidLink}:{invalidLink:boolean}){
       <fieldset disabled={busy}>
         {!sent&&<>
           <Field label={t('Adres e-mail')}><input className="form-input" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></Field>
-          {!reset&&<Field label={t('Hasło')}><input className="form-input" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></Field>}
+          {!reset&&<Field label={t('Hasło')}><PasswordInput autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></Field>}
           {error&&<p className="v2-error" role="alert">{t(error)}</p>}
           <button className="btn btn-primary v2-wide" type="submit">{t(reset?'Wyślij link do zmiany hasła':busy?'Logowanie…':'Zaloguj')}</button>
         </>}
@@ -148,8 +159,8 @@ function PasswordForm({email,onComplete}:{email?:string;onComplete:()=>void}){
     <form className="v2-stack" onSubmit={submit}>
       <fieldset disabled={busy}>
         {email&&<Field label={t('Adres e-mail')}><input className="form-input" type="email" autoComplete="username" readOnly value={email}/></Field>}
-        <Field label={t('Nowe hasło')}><input className="form-input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></Field>
-        <Field label={t('Powtórz nowe hasło')}><input className="form-input" type="password" autoComplete="new-password" minLength={8} required value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></Field>
+        <Field label={t('Nowe hasło')}><PasswordInput autoComplete="new-password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)}/></Field>
+        <Field label={t('Powtórz nowe hasło')}><PasswordInput autoComplete="new-password" minLength={8} value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></Field>
         {error&&<p className="v2-error" role="alert">{t(error)}</p>}
         <button className="btn btn-primary v2-wide" type="submit">{t('Zapisz hasło')}</button>
         <button className="btn btn-secondary v2-wide" type="button" onClick={async()=>{

@@ -40,7 +40,16 @@ test('signed-out visitors can choose a language and sign in by email without any
   const address=page.getByLabel('Email address');
   await expect(address).toHaveAttribute('type','email');
   await address.fill(email);
-  await page.getByLabel('Password',{exact:true}).fill(password);
+  const passwordInput=page.getByLabel('Password',{exact:true});
+  await expect(passwordInput).toHaveAttribute('type','password');
+  await passwordInput.fill(password);
+  await page.getByRole('button',{name:'Show password',exact:true}).click();
+  await expect(passwordInput).toHaveAttribute('type','text');
+  await expect(passwordInput).toHaveValue(password);
+  expect(calls).toHaveLength(0);
+  await page.getByRole('button',{name:'Hide password',exact:true}).press('Space');
+  await expect(passwordInput).toHaveAttribute('type','password');
+  await expect(passwordInput).toHaveValue(password);
   await page.getByRole('button',{name:'Log in',exact:true}).click();
   await expect(page.locator('.daily-calendar')).toBeVisible();
   expect(calls[0].body).toMatchObject({email,password});
