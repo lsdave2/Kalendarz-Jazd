@@ -1,5 +1,32 @@
 import {test,expect} from '@playwright/test';
 
+test('pick only phone numbers and preserve the draft on cancellation or missing numbers',async({page})=>{
+  await page.addInitScript(()=>{
+    const results=[[{tel:[' +48 123 ']}],[],[{}],[{tel:['123','456']}]];
+    Object.defineProperty(navigator,'contacts',{value:{
+      async select(properties:string[],options:{multiple:boolean}){
+        if(properties.join()!=='tel'||options.multiple!==false)throw Error('Unexpected request');
+        return results.shift();
+      }
+    }});
+  });
+  await page.goto('/#accounts');
+  await page.getByRole('button',{name:'Klienci',exact:true}).click();
+  await page.getByRole('button',{name:'Dodaj',exact:true}).click();
+  const phone=page.getByLabel('Numer telefonu (opcjonalnie)');
+  const book=page.getByRole('button',{name:'Wybierz z kontaktów'});
+  await book.click();
+  await expect(phone).toHaveValue('+48 123');
+  await book.click();
+  await expect(phone).toHaveValue('+48 123');
+  await book.click();
+  await expect(page.getByText('Kontakt nie ma dostępnego numeru telefonu.')).toBeVisible();
+  await expect(phone).toHaveValue('+48 123');
+  await book.click();
+  await page.getByRole('combobox',{name:'Wybierz numer telefonu'}).selectOption('456');
+  await expect(phone).toHaveValue('456');
+});
+
 test('add, edit and clear a client phone number across reloads',async({page})=>{
   await page.goto('/#accounts');
   await page.getByRole('button',{name:'Klienci',exact:true}).click();

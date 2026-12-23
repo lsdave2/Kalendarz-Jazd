@@ -1,5 +1,10 @@
 {
   "Numer telefonu (opcjonalnie)": "Phone number (optional)",
+  "Wybierz z kontaktów": "Choose from contacts",
+  "Wybierz numer telefonu": "Choose a phone number",
+  "Kontakt nie ma dostępnego numeru telefonu.": "No phone number is available for this contact.",
+  "Numer może mieć maksymalnie 50 znaków.": "Phone numbers can have up to 50 characters.",
+  "Nie udało się pobrać numeru. Wpisz go ręcznie.": "Couldn’t retrieve the number. Enter it manually.",
   "Zalogowano jako:": "Logged in as:",
   "Adres e-mail": "Email address",
   "Logowanie dla personelu": "Staff sign-in",

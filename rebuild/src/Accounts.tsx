@@ -3,6 +3,58 @@ import {useState} from 'react';
 import {Empty,Field,Icon,Modal,type Run} from './components';
 import {History} from './History';
 import type {Client,Reference,References} from './types';
+
+type ContactPicker = {
+  select(properties:['tel'],options:{multiple:false}):Promise<{tel?:string[]}[]>;
+};
+
+function PhoneInput({id,value,onChange}:{id?:string;value:string;onChange:(number:string)=>void}){
+  const picker=(navigator as Navigator & {contacts?:ContactPicker}).contacts;
+  const available=window.isSecureContext && window.top===window && typeof picker?.select==='function';
+  const [choices,setChoices]=useState<string[]>([]);
+  const [message,setMessage]=useState('');
+  const limit=50;
+  function update(number:string){
+    setChoices([]);
+    setMessage('');
+    onChange(number);
+  }
+  async function pick(){
+    if(!picker)return;
+    setMessage('');
+    setChoices([]);
+    try {
+      const [contact]=await picker.select(['tel'],{multiple:false});
+      if(!contact)return;
+      const numbers=[...new Set(contact.tel?.map(n=>n.trim()).filter(Boolean))];
+      if(!numbers.length)setMessage(t("Kontakt nie ma dostępnego numeru telefonu."));
+      else if(numbers.length===1 && numbers[0].length<=limit)update(numbers[0]);
+      else setChoices(numbers);
+    } catch(error){
+      if(!(error instanceof DOMException && error.name==='AbortError'))
+        setMessage(t("Nie udało się pobrać numeru. Wpisz go ręcznie."));
+    }
+  }
+  const label=t("Wybierz z kontaktów");
+  return <>
+    <div className={available?'v2-phone-input':undefined}>
+      <input id={id} className="form-input" type="tel" autoComplete="tel" maxLength={limit} value={value} onChange={e=>update(e.target.value)}/>
+      {available&&<button type="button" aria-label={label} title={label} onClick={pick}>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <rect x="4" y="2" width="17" height="20" rx="3"/><path d="M2 7h4M2 12h4M2 17h4"/>
+          <circle cx="13" cy="9" r="2.5"/><path d="M9 17c0-4.5 8-4.5 8 0"/>
+        </svg>
+      </button>}
+    </div>
+    {choices.length>0&&<select className="form-input" aria-label={t("Wybierz numer telefonu")} value="" onChange={e=>update(e.target.value)}>
+      <option value="" disabled>{t("Wybierz numer telefonu")}</option>
+      {choices.map(n=><option key={n} disabled={n.length>limit} value={n}>{n}</option>)}
+    </select>}
+    {choices.some(n=>n.length>limit)&&<span role="status">{t("Numer może mieć maksymalnie 50 znaków.")}</span>}
+    {message&&<span role="status">{message}</span>}
+  </>;
+}
+
 export function ReferenceEditor({record,kind,run,busy,onClose}:{record:Reference|null;kind:'clients'|'horses'|'instructors';run:Run;busy:boolean;onClose:()=>void}){
   const [draft,setDraft]=useState(()=>record?{...record}:{id:crypto.randomUUID(),name:'',archived:false,revision:1,color:'#7c5cfc',payment_rate:null} as Reference);
   const [lessonRate,setLessonRate]=useState(String(record?.lesson_rate??60));
@@ -11,7 +63,7 @@ export function ReferenceEditor({record,kind,run,busy,onClose}:{record:Reference
       <Field label={t("Nazwa")}><input className="form-input" required maxLength={200} value={draft.name} onChange={e=>setDraft(d=>({...d,name:e.target.value}))}/></Field>
       {kind==='instructors'&&<Field label={t("Kolor")}><input type="color" value={draft.color??'#7c5cfc'} onChange={e=>setDraft(d=>({...d,color:e.target.value}))}/></Field>}
       {kind==='instructors'&&<Field label={t('Stawka za lekcję (zł/h)')}><input className="form-input" type="number" required min="0" step="0.01" value={lessonRate} onChange={e=>setLessonRate(e.target.value)}/></Field>}
-      {kind==='clients'&&<Field label={t("Numer telefonu (opcjonalnie)")}><input className="form-input" type="tel" autoComplete="tel" maxLength={50} value={draft.phone_number??''} onChange={e=>setDraft(d=>({...d,phone_number:e.target.value}))}/></Field>}
+      {kind==='clients'&&<Field label={t("Numer telefonu (opcjonalnie)")}><PhoneInput value={draft.phone_number??''} onChange={phone_number=>setDraft(d=>({...d,phone_number}))}/></Field>}
       {kind==='clients'&&<Field label={t("Indywidualna stawka (zł/h, opcjonalnie)")}><input className="form-input" type="number" min="0" step="0.01" value={draft.payment_rate??''} onChange={e=>setDraft(d=>({...d,payment_rate:e.target.value===''?null:Number(e.target.value)}))}/></Field>}
       <label className="v2-check"><input type="checkbox" checked={draft.archived} onChange={e=>setDraft(d=>({...d,archived:e.target.checked}))}/>{t("Archiwalny")}</label>
       <p className="v2-note">{t("Archiwizacja zachowuje wcześniejsze lekcje i historię.")}</p>
